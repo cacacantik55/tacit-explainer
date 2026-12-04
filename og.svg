@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#f7f2e6"/>
+  <rect x="0" y="0" width="1200" height="10" fill="#1a1712"/>
+  <text x="80" y="110" font-family="Georgia, 'Times New Roman', serif" font-size="34" letter-spacing="6" fill="#1a1712">TACIT<tspan fill="#c2410c">.</tspan></text>
+  <text x="1120" y="110" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="22" fill="#6b6252">poidh bounty #1578</text>
+  <line x1="80" y1="140" x2="1120" y2="140" stroke="#1a1712" stroke-width="3"/>
+  <text x="80" y="215" font-family="ui-monospace, Menlo, monospace" font-size="24" letter-spacing="5" fill="#c2410c">CONFIDENTIAL ASSETS &amp; DEFI ON BITCOIN</text>
+  <text x="80" y="320" font-family="Georgia, 'Times New Roman', serif" font-size="84" font-weight="bold" fill="#1a1712">Money on Bitcoin with</text>
+  <text x="80" y="420" font-family="Georgia, 'Times New Roman', serif" font-size="84" font-weight="bold" fill="#1a1712">the amounts</text>
+  <rect x="598" y="352" width="252" height="82" fill="#1a1712" rx="6"/>
+  <text x="618" y="420" font-family="Georgia, 'Times New Roman', serif" font-size="84" font-weight="bold" fill="#f7f2e6">sealed</text>
+  <text x="856" y="420" font-family="Georgia, 'Times New Roman', serif" font-size="84" font-weight="bold" fill="#1a1712">.</text>
+  <text x="80" y="510" font-family="Georgia, 'Times New Roman', serif" font-size="30" fill="#3d372c">The definitive one-page Tacit explainer — sealed envelopes on Bitcoin,</text>
+  <text x="80" y="555" font-family="Georgia, 'Times New Roman', serif" font-size="30" fill="#3d372c">a confidential pool on Ethereum, zero-knowledge reflection between them.</text>
+</svg>
