@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline Research — private notes, zero network</title>
+<style>body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#0f1115;color:#e8eaf0}header{padding:20px}main{max-width:760px;margin:auto;padding:0 16px 40px}textarea,input{width:100%;box-sizing:border-box;background:#1a1e27;color:#e8eaf0;border:1px solid #333a4a;border-radius:12px;padding:12px;margin:8px 0}button{background:#4f7cff;color:#fff;border:0;border-radius:10px;padding:10px 16px;margin:4px 4px 4px 0;cursor:pointer}.card{background:#171b24;border:1px solid #2a3040;border-radius:14px;padding:14px;margin:12px 0}small{color:#9aa3b5}</style></head>
+<body><header><h1>Offline Research</h1><p>Private research notes that never leave your device. Works fully offline after first load — installable as an iOS home-screen app (Share → Add to Home Screen).</p></header>
+<main>
+<input id="title" placeholder="Note title">
+<textarea id="body" rows="8" placeholder="Paste research text, article, or your own notes…"></textarea>
+<button onclick="save()">Save note</button>
+<button onclick="summarize()">Summarize offline</button>
+<button onclick="keywords()">Extract keywords</button>
+<button onclick="exportAll()">Export all (.md)</button>
+<input id="q" placeholder="Search notes…" oninput="render()">
+<div id="out"></div><div id="list"></div>
+</main>
+<script>
+let notes=JSON.parse(localStorage.getItem('or-notes')||'[]');
+function persist(){localStorage.setItem('or-notes',JSON.stringify(notes));render();}
+function save(){const t=document.getElementById('title').value.trim()||'Untitled';const b=document.getElementById('body').value.trim();if(!b)return;notes.unshift({t,b,d:new Date().toISOString()});persist();}
+function sentences(b){return b.replace(/\s+/g,' ').match(/[^.!?]+[.!?]+/g)||[b];}
+function summarize(){const b=document.getElementById('body').value;const ss=sentences(b);const freq={};b.toLowerCase().match(/[a-z]{4,}/g)?.forEach(w=>freq[w]=(freq[w]||0)+1);
+const scored=ss.map(s=>({s,score:(s.toLowerCase().match(/[a-z]{4,}/g)||[]).reduce((a,w)=>a+(freq[w]||0),0)}));
+const top=scored.sort((a,b)=>b.score-a.score).slice(0,3).map(x=>x.s.trim());
+document.getElementById('out').innerHTML='<div class="card"><h3>Offline summary</h3><p>'+top.join(' ')+'</p><small>Extractive summary computed on-device. No network used.</small></div>';}
+function keywords(){const b=document.getElementById('body').value.toLowerCase();const freq={};(b.match(/[a-z]{4,}/g)||[]).forEach(w=>freq[w]=(freq[w]||0)+1);
+const top=Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,12).map(x=>x[0]);
+document.getElementById('out').innerHTML='<div class="card"><h3>Keywords</h3><p>'+top.join(' · ')+'</p></div>';}
+function exportAll(){const md=notes.map(n=>'# '+n.t+'\n\n'+n.b+'\n').join('\n---\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));a.download='offline-research.md';a.click();}
+function render(){const q=document.getElementById('q').value.toLowerCase();
+document.getElementById('list').innerHTML=notes.filter(n=>(n.t+n.b).toLowerCase().includes(q)).map((n,i)=>'<div class="card"><h3>'+n.t+'</h3><small>'+n.d.slice(0,10)+' · '+n.b.split(/\s+/).length+' words</small><p>'+n.b.slice(0,240)+'…</p><button onclick="notes.splice('+i+',1);persist()">Delete</button></div>').join('');}
+render();
+</script></body></html>
