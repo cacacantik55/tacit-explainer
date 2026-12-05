@@ -514,8 +514,18 @@ footer ul{list-style:none;margin:0;padding:0;font-size:.94rem;line-height:1.9}
   </div>
   <p style="margin-top:14px;font-size:14px"><strong>30-second version:</strong> Tacit seals amounts inside Bitcoin Taproot envelopes, mirrors them into an Ethereum confidential pool with ZK proofs instead of a trusted bridge, and adds a zk-rollup for private TAC payments. Amounts and linkages stay hidden; addresses, asset IDs and entry/exit points stay public.</p>
 </section>
+<section id="trust">
+  <div class="sec-head"><span class="no">08</span><h2>Who do you have to trust?</h2></div>
+  <div class="limits">
+    <div class="limit"><h3>Nobody signs for the bridge</h3><p>Reflection is proof-based. There is no federation or multisig that can move reflected value.</p></div>
+    <div class="limit"><h3>Provers keep it moving</h3><p>Anyone can run a prover. If nobody does, state pauses — it does not get stolen.</p></div>
+    <div class="limit"><h3>Ceremonies need one honest party</h3><p>The Groth16 setups are sound if at least one contributor in each ceremony was honest.</p></div>
+    <div class="limit"><h3>cBTC relies on escrow economics</h3><p>1.5x wstETH escrow plus slashing, priced by oracles — economic security, not Bitcoin covenants.</p></div>
+  </div>
+  <p style="margin-top:14px;font-size:14px"><strong>Getting started:</strong> read the 30-second summary above, try the three-view demo, then verify it yourself — the live check below reads the pool contract from Ethereum mainnet in your browser, and every claim links to its SPEC section. Ethereum block right now: <span id="ethblock">checking…</span></p>
+</section>
 <section id="glossary">
-  <div class="sec-head"><span class="no">08</span><h2>Glossary, in one breath each</h2></div>
+  <div class="sec-head"><span class="no">09</span><h2>Glossary, in one breath each</h2></div>
   <div class="limits">
     <div class="limit"><h3>Envelope</h3><p>A Taproot output carrying a Tacit asset. Bitcoin sees a normal UTXO; indexers derive the asset state from the envelope data.</p></div>
     <div class="limit"><h3>Pedersen commitment</h3><p>A sealed amount: anyone can check sums balance, nobody can read the number inside.</p></div>
@@ -578,6 +588,7 @@ fetch('https://ethereum-rpc.publicnode.com',{method:'POST',headers:{'Content-Typ
   var out=document.getElementById('livecheck-out');
   out.textContent=(d.result&&d.result.length>2)?'deployed, '+(d.result.length/2-1)+' bytes of bytecode, verified just now from your browser.':'not found.';
 }).catch(function(){document.getElementById('livecheck-out').textContent='could not reach a public RPC from your browser; verify on Etherscan below.';});
+fetch('https://ethereum-rpc.publicnode.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'eth_blockNumber',params:[]})}).then(function(r){return r.json()}).then(function(d){document.getElementById('ethblock').textContent=parseInt(d.result,16).toLocaleString();}).catch(function(){document.getElementById('ethblock').textContent='unreachable from your browser';});
 </script>
 </body>
 </html>
