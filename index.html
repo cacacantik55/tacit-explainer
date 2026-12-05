@@ -524,8 +524,22 @@ footer ul{list-style:none;margin:0;padding:0;font-size:.94rem;line-height:1.9}
   </div>
   <p style="margin-top:14px;font-size:14px"><strong>Getting started:</strong> read the 30-second summary above, try the three-view demo, then verify it yourself — the live check below reads the pool contract from Ethereum mainnet in your browser, and every claim links to its SPEC section. Ethereum block right now: <span id="ethblock">checking…</span></p>
 </section>
+<section id="faq">
+  <div class="sec-head"><span class="no">09</span><h2>Questions a skeptic asks</h2></div>
+  <div class="limits">
+    <div class="limit"><h3>Is this just a bridge with extra steps?</h3><p>No. A bridge custodies value and issues IOUs. Reflection proves state between chains; the commitment scheme never changes and nobody can sign value away.</p></div>
+    <div class="limit"><h3>Can amounts really stay hidden?</h3><p>Yes, by construction: Pedersen commitments hide amounts while range proofs stop negative-value cheating. What leaks is metadata — addresses, asset IDs, timing, entry and exit.</p></div>
+    <div class="limit"><h3>What breaks first?</h3><p>Liveness, not safety. If provers stop, reflection pauses. If the cBTC escrow is underpriced, slashing economics get tested. Invalid envelopes destroy their own value.</p></div>
+    <div class="limit"><h3>Why not just use a privacy coin?</h3><p>Tacit keeps Bitcoin as the base asset and adds confidential DeFi on Ethereum, instead of asking users to move to a separate chain and asset.</p></div>
+  </div>
+  <p style="margin-top:14px;font-size:14px">Reading modes:
+  <button onclick="document.body.className=''" style="cursor:pointer">Full</button>
+  <button onclick="document.body.className='skim'" style="cursor:pointer">5-minute</button>
+  <button onclick="document.body.className='skim deep-off'" style="cursor:pointer">30-second</button>
+  <style>body.skim #depth,body.skim #faq{display:none}body.deep-off #walk,body.deep-off #assets,body.deep-off #trust,body.deep-off #glossary,body.deep-off #limits{display:none}</style></p>
+</section>
 <section id="glossary">
-  <div class="sec-head"><span class="no">09</span><h2>Glossary, in one breath each</h2></div>
+  <div class="sec-head"><span class="no">10</span><h2>Glossary, in one breath each</h2></div>
   <div class="limits">
     <div class="limit"><h3>Envelope</h3><p>A Taproot output carrying a Tacit asset. Bitcoin sees a normal UTXO; indexers derive the asset state from the envelope data.</p></div>
     <div class="limit"><h3>Pedersen commitment</h3><p>A sealed amount: anyone can check sums balance, nobody can read the number inside.</p></div>
