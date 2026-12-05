@@ -145,7 +145,7 @@ footer ul{list-style:none;margin:0;padding:0;font-size:.94rem;line-height:1.9}
 <header class="topbar"><div class="wrap">
   <div class="wordmark">TACIT<span class="dot">.</span></div>
   <div class="bounty-tag">one-page explainer · built for <a href="https://poidh.xyz/base/bounty/1578">poidh bounty #1578</a></div>
-</div></header>
+<nav style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px"><a href="#map">Map</a><a href="#views">Three views</a><a href="#boundary">Privacy boundary</a><a href="#depth">How it works</a><a href="#limits">Limits</a><a href="#glossary">Glossary</a></nav></div></header>
 
 <div class="wrap">
 
@@ -495,6 +495,19 @@ footer ul{list-style:none;margin:0;padding:0;font-size:.94rem;line-height:1.9}
   </div>
 </section>
 
+<section id="glossary">
+  <div class="sec-head"><span class="no">06</span><h2>Glossary, in one breath each</h2></div>
+  <div class="limits">
+    <div class="limit"><h3>Envelope</h3><p>A Taproot output carrying a Tacit asset. Bitcoin sees a normal UTXO; indexers derive the asset state from the envelope data.</p></div>
+    <div class="limit"><h3>Pedersen commitment</h3><p>A sealed amount: anyone can check sums balance, nobody can read the number inside.</p></div>
+    <div class="limit"><h3>Note</h3><p>One confidential unit of value, spendable once, like a sealed banknote with a serial only its owner knows.</p></div>
+    <div class="limit"><h3>Reflection</h3><p>ZK proofs that mirror Bitcoin state onto Ethereum and back, so value crosses chains with no signer or federation.</p></div>
+    <div class="limit"><h3>SP1 proof</h3><p>A zero-knowledge proof that a batch of private operations was valid, verified by the pool contract in one check.</p></div>
+    <div class="limit"><h3>cBTC / cUSD</h3><p>Confidential wrapped assets inside the pool: cBTC backed by a BTC lock plus wstETH escrow, cUSD a confidential dollar for borrowing.</p></div>
+  </div>
+  <p id="livecheck" style="margin-top:18px;font-size:14px">Live check: pool contract code on Ethereum mainnet — <span id="livecheck-out">checking…</span></p>
+</section>
+
 <footer>
   <div class="foot-grid">
     <div>
@@ -539,6 +552,13 @@ footer ul{list-style:none;margin:0;padding:0;font-size:.94rem;line-height:1.9}
     });
   });
 })();
+</script>
+<script>
+fetch('https://ethereum-rpc.publicnode.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_getCode',params:['0x000000000Ed1eabD231Be41d93b719056F7febFC','latest']})})
+.then(function(r){return r.json()}).then(function(d){
+  var out=document.getElementById('livecheck-out');
+  out.textContent=(d.result&&d.result.length>2)?'deployed, '+(d.result.length/2-1)+' bytes of bytecode, verified just now from your browser.':'not found.';
+}).catch(function(){document.getElementById('livecheck-out').textContent='could not reach a public RPC from your browser; verify on Etherscan below.';});
 </script>
 </body>
 </html>
