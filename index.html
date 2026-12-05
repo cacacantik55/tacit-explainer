@@ -495,8 +495,27 @@ footer ul{list-style:none;margin:0;padding:0;font-size:.94rem;line-height:1.9}
   </div>
 </section>
 
+<section id="walk">
+  <div class="sec-head"><span class="no">06</span><h2>Follow one note, start to finish</h2></div>
+  <div class="limits">
+    <div class="limit"><h3>1 · Sealed on Bitcoin</h3><p>Alice locks value into a Taproot envelope. The amount becomes a Pedersen commitment; the chain shows a UTXO, not a balance.</p></div>
+    <div class="limit"><h3>2 · Reflected to Ethereum</h3><p>After 24 confirmations, a ZK proof mirrors the envelope into the confidential pool. No bridge operator signs anything.</p></div>
+    <div class="limit"><h3>3 · Used privately</h3><p>Inside the pool the note can be sent, swapped, borrowed against or farmed. Each batch is one SP1 proof; amounts stay sealed.</p></div>
+    <div class="limit"><h3>4 · Back to Bitcoin</h3><p>Reflection runs the other way too, returning value to a fresh envelope. Entry and exit points are public; the path between is not.</p></div>
+  </div>
+</section>
+<section id="assets">
+  <div class="sec-head"><span class="no">07</span><h2>Assets and what you can do with them</h2></div>
+  <div class="limits">
+    <div class="limit"><h3>TAC</h3><p>Fixed 21M supply, born on Bitcoin. Also the asset of the Tacit chain zk-rollup for private payments.</p></div>
+    <div class="limit"><h3>cBTC</h3><p>Confidential bitcoin in the pool, backed by a self-custody BTC lock plus 1.5x wstETH escrow with slashing.</p></div>
+    <div class="limit"><h3>cUSD</h3><p>Confidential dollar for private borrowing inside the pool, priced by oracles.</p></div>
+    <div class="limit"><h3>Private DeFi</h3><p>Sends, swaps, borrowing and farming run on sealed amounts. Gasless operation is a design goal: users need not hold ETH.</p></div>
+  </div>
+  <p style="margin-top:14px;font-size:14px"><strong>30-second version:</strong> Tacit seals amounts inside Bitcoin Taproot envelopes, mirrors them into an Ethereum confidential pool with ZK proofs instead of a trusted bridge, and adds a zk-rollup for private TAC payments. Amounts and linkages stay hidden; addresses, asset IDs and entry/exit points stay public.</p>
+</section>
 <section id="glossary">
-  <div class="sec-head"><span class="no">06</span><h2>Glossary, in one breath each</h2></div>
+  <div class="sec-head"><span class="no">08</span><h2>Glossary, in one breath each</h2></div>
   <div class="limits">
     <div class="limit"><h3>Envelope</h3><p>A Taproot output carrying a Tacit asset. Bitcoin sees a normal UTXO; indexers derive the asset state from the envelope data.</p></div>
     <div class="limit"><h3>Pedersen commitment</h3><p>A sealed amount: anyone can check sums balance, nobody can read the number inside.</p></div>
