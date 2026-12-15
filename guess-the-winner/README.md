@@ -164,3 +164,34 @@ scratch in this codebase (no rival text/code/images copied):
   fallback) and prefers claims whose photo actually loads, keeping the
   seeded order stable for challenge replays; a photo that still cannot
   load shows a labelled placeholder instead of a broken card.
+
+## Dare Lab, sequels, authorship board
+
+- **Draw a dare**: three draws through the official ChatEVM front-door
+  `chat(bytes)` on Ethereum L1, each from a fresh caller address so each
+  seed is a fresh roll; the clearest line is kept by a printed readability
+  rule (share of common-English words). The last seed byte picks the proof
+  mode: photograph it, act it out, make it, find it, or do it for someone.
+  Byte counter and example chips included; over-long prompts are cut word
+  by word and the cut is disclosed.
+- **Post it for real**: the Forge Lab draft is filled with the exact
+  title, proof mode and a machine-readable `[guess-dare v1 prompt=0x…
+  seed=0x…]` tag. Preview shows title, description and calldata; the
+  exact transaction auto dry-runs against Base (state-override `eth_call`)
+  before anything is signed. Post from your own wallet (EIP-6963
+  discovery, Base switch, receipt waited, live bounty link from the
+  `BountyCreated` log) or with no wallet here via poidh.xyz's
+  review-and-sign page. Open (anyone can add, chip-ins vote) or solo.
+- **Check any dare**: paste a Base bounty link/number; the bounty is read
+  from the PoidhV3 contract, its tag parsed, and `replay(prompt, seed)`
+  must return the exact quoted line or it is flagged as forged. Tags from
+  other dare tools are recognised too.
+- **Dare board**: dare bounties read straight from the contract (newest
+  300 window, memoised scan), state/amount/claim count shown, each
+  replay-checked before it shows as genuine.
+- **Sequels**: finished (paid) bounties read from the contract, winning
+  claim name becomes the next prompt, proof photo first, cached on-device.
+- **Shared links** (`#d=<promptHex>.<seed>[.<sequel>]`) recompute the dare
+  from L1, so a link cannot carry a fake line. `#v=<id>` opens a check.
+- Source is split for size: `index.html` + `app.js` (game) + `lab.js`
+  (Lab, dare, manga court). No build step, no backend, no keys.
