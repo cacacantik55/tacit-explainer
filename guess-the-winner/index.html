@@ -68,7 +68,7 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 <label class="meta">Cards per round <select id="diff"><option value="4">4 · easy</option><option value="6" selected>6 · normal</option><option value="8">8 · hard</option></select></label>
 <label class="meta">Rounds <select id="rounds"><option>3</option><option selected>5</option><option>10</option></select></label>
 <button id="tour">⚡ 60-second judge tour</button><button class="ghost" id="start">▶ Start game</button>
-<button class="ghost" id="daily">📅 Daily challenge</button>
+<button class="ghost" id="daily">📅 Daily challenge</button><button class="ghost" id="resume" hidden>↩️ Resume saved match</button><button class="ghost" id="discardSave" hidden>Discard save</button>
 </div>
 <p class="meta" style="margin:14px 0 6px">Or load any finished poidh bounty yourself:</p>
 <div class="row"><select id="chain"><option>base</option><option>arbitrum</option><option>mainnet</option></select>
@@ -256,11 +256,39 @@ function updateScore(){
 }
 function lifetime(){try{return JSON.parse(localStorage.getItem("gtw-lifetime")||"{\"played\":0,\"you\":0,\"bot\":0}")}catch(e){return{played:0,you:0,bot:0}}}
 function renderLifetime(){const L=lifetime();const el=$("lifetime");if(el)el.textContent=L.played?`📊 Lifetime accuracy on this device: You ${L.you}/${L.played} (${Math.round(L.you/L.played*100)}%) · ChatEVM ${L.bot}/${L.played} (${Math.round(L.bot/L.played*100)}%)`:""}
+const SAVE_KEY="gtw-saved-match-v1";
+function saveMatch(){
+ try{
+  if(!game||game.idx>=game.total||game.played>=game.total){localStorage.removeItem(SAVE_KEY);return}
+  localStorage.setItem(SAVE_KEY,JSON.stringify({v:1,savedAt:Date.now(),diff:$("diff").value,list:game.list,total:game.total,idx:game.idx,you:game.you,bot:game.bot,played:game.played,streak:game.streak,best:game.best,label:game.label,seedCards:game.seedCards,seed:game.seed,target:game.target,targetBot:game.targetBot,history:game.history}));
+ }catch(e){}
+}
+function savedMatch(){
+ try{
+  const s=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");
+  const ok=s&&s.v===1&&Array.isArray(s.list)&&s.list.length&&s.list.every(x=>Array.isArray(x)&&["base","arbitrum","mainnet"].includes(x[0])&&Number.isFinite(+x[1])&&+x[1]>0)&&Number.isInteger(s.total)&&s.total>=1&&s.total<=10&&Number.isInteger(s.idx)&&s.idx>=0&&s.idx<s.total&&Number.isInteger(s.played)&&s.played>=0&&s.played<s.total&&["4","6","8"].includes(String(s.diff))&&Date.now()-(+s.savedAt||0)<7*24*60*60*1000;
+  if(!ok){if(s)localStorage.removeItem(SAVE_KEY);return null}
+  return{...s,diff:String(s.diff),list:s.list.map(x=>[x[0],+x[1]]),you:+s.you||0,bot:+s.bot||0,streak:+s.streak||0,best:+s.best||0,history:Array.isArray(s.history)?s.history:[]};
+ }catch(e){return null}
+}
+function renderResume(){
+ const s=savedMatch(),b=$("resume"),d=$("discardSave");if(!b||!d)return;
+ if(!s){b.hidden=true;d.hidden=true;return}
+ b.hidden=false;d.hidden=false;
+ b.textContent=`↩️ Resume match · round ${Math.min(s.idx+1,s.total)}/${s.total} · You ${s.you} vs ChatEVM ${s.bot}`;
+}
+function clearSavedMatch(){try{localStorage.removeItem(SAVE_KEY)}catch(e){}renderResume()}
+async function resumeMatch(){
+ const s=savedMatch();if(!s){renderResume();return}
+ $("diff").value=s.diff;
+ await startGame(s.list,s.total,s.label||"resumed match",s.seedCards,{seed:s.seed,target:s.target??null,targetBot:s.targetBot??null,state:s});
+}
 function matchSeed(){return Math.random().toString(36).slice(2,10)}
 async function startGame(list,total,label,seedCards,opts={}){
  game={list,total,idx:0,you:0,bot:0,played:0,streak:0,best:0,label,seedCards:seedCards||opts.seed||matchSeed(),seed:opts.seed||seedCards||null,target:opts.target??null,targetBot:opts.targetBot??null,history:[]};
  if(!game.seed)game.seed=game.seedCards;
- $("setup").hidden=true;$("game").hidden=false;updateScore();
+ if(opts.state)Object.assign(game,{idx:opts.state.idx,you:opts.state.you,bot:opts.state.bot,played:opts.state.played,streak:opts.state.streak,best:opts.state.best,history:opts.state.history||[]});
+ $("setup").hidden=true;$("game").hidden=false;updateScore();saveMatch();
  await nextRound();
 }
 async function nextRound(){
@@ -270,7 +298,7 @@ async function nextRound(){
  const[chain,id]=game.list[game.idx];
  $("roundMeta").textContent=`Round ${game.idx+1} of ${game.total} · ${game.label} · streak 🔥 ${game.streak}`;
  $("bTitle").textContent="Loading bounty…";$("cards").innerHTML="";$("bMeta").textContent="";$("prompt").textContent="";
- let d; try{d=await loadBounty(chain,id)}catch(e){$("bTitle").textContent="⚠️ "+e.message;$("next").hidden=false;$("next").textContent="Skip →";game.idx++;return}
+ let d; try{d=await loadBounty(chain,id)}catch(e){$("bTitle").textContent="⚠️ "+e.message;$("next").hidden=false;$("next").textContent="Skip →";game.idx++;saveMatch();return}
  game.current={chain,id,d};
  const winner=d.claims.find(c=>c.claimId===d.winningClaim.claimId)||d.winningClaim;
  const rng=game.seedCards?seededRand(game.seedCards+"-"+chain+"-"+id):Math.random;
@@ -280,7 +308,7 @@ async function nextRound(){
  game.cards=cards;game.winner=winner;game.picked=null;game.duels=[];
  $("bTitle").textContent=d.title;
  $("bMeta").textContent=`${chain} bounty #${id} · ${d.claims.length} claims · prize ${(Number(d.amount)/1e18).toFixed(4)} ETH · winner hidden until you pick`;
- $("prompt").textContent="👉 Which claim did the issuer actually pay?";
+ $("prompt").textContent="👉 Which claim did the issuer actually pay?";saveMatch();
  $("cards").innerHTML=cards.map((c,i)=>`<button class="claim" data-i="${i}">
    <div class="ph" id="ph${i}">🖼️</div>
    <div class="body"><h3>${escapeHtml(displayTitle(c))}</h3><p>${escapeHtml(cleanText(c.description).slice(0,220))}</p><div class="tags"></div></div></button>`).join("");
@@ -337,7 +365,7 @@ async function pick(i){
  if(youRight){game.you++;game.streak++;game.best=Math.max(game.best,game.streak)}else game.streak=0;
  if(botRight)game.bot++;
  try{const L=lifetime();L.played++;if(youRight)L.you++;if(botRight)L.bot++;localStorage.setItem("gtw-lifetime",JSON.stringify(L))}catch(e){}
- updateScore();renderLifetime();
+ updateScore();renderLifetime();saveMatch();
  document.querySelectorAll(".claim").forEach((el,j)=>{
    if(j===winIdx)el.classList.add("winner");
    if(j===botIdx)el.classList.add("botpick");
@@ -384,6 +412,7 @@ document.addEventListener("click",async e=>{
  btn.disabled=false;btn.textContent="↻ Re-run on L1";
 });
 function finish(){
+ clearSavedMatch();
  $("roundMeta").textContent="Game over";
  const vsTarget=game.target===null?"":game.you>game.target?` ⚔️ Challenge beaten: you ${game.you} vs target ${game.target}.`:game.you===game.target?` ⚔️ Challenge tied at ${game.target}.`:` ⚔️ Challenge lost: you ${game.you} vs target ${game.target}.`;
  $("bTitle").textContent=game.you>game.bot?"🏆 You out-guessed the onchain brain!":game.you===game.bot?"🤝 Dead heat with 200,000 parameters.":"🤖 ChatEVM wins this time. Rematch?";
@@ -396,6 +425,8 @@ $("next").onclick=()=>nextRound();
 $("start").onclick=()=>{const seed=matchSeed();startGame(shuffle(POOL,seededRand("match-"+seed)),+$("rounds").value,"challenge match "+seed,"match-"+seed,{seed})};
 $("tour").onclick=()=>{$("diff").value="4";startGame([["base",1565]],1,"60-second judge tour","tour-1565",{seed:"tour-1565"});setTimeout(()=>$("game").scrollIntoView({behavior:"smooth"}),300)};
 $("daily").onclick=()=>{const day=new Date().toISOString().slice(0,10);const rng=seededRand("daily-"+day);startGame(shuffle(POOL,rng),5,"daily "+day,"daily-"+day,{seed:"daily-"+day})};
+$("resume").onclick=()=>resumeMatch();
+$("discardSave").onclick=()=>{clearSavedMatch();$("setupMsg").textContent="Saved match discarded."};
 $("custom").onclick=async()=>{const id=+$("bid").value;if(!id){$("setupMsg").textContent="Enter a bounty id first.";return}
  $("setupMsg").textContent="Checking bounty…";
  try{await loadBounty($("chain").value,id);startGame([[$("chain").value,id]],1,"custom bounty","custom-"+$("chain").value+"-"+id,{seed:"custom-"+$("chain").value+"-"+id})}catch(e){$("setupMsg").textContent="⚠️ "+e.message}};
@@ -588,7 +619,7 @@ $("critic").onclick=async()=>{
  btn.disabled=false;btn.textContent="🎨 ChatEVM art critic";
  box.scrollIntoView({behavior:"smooth",block:"center"});
 };
-renderLifetime();
+renderLifetime();renderResume();
 document.addEventListener("keydown",e=>{
  if(!game||game.picked!==null||!game.cards||$("game").hidden)return;
  const n=parseInt(e.key,10);

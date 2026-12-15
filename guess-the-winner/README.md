@@ -119,3 +119,8 @@ scratch in this codebase (no rival text/code/images copied):
   phone's share sheet, with clipboard/download fallbacks. Correct guesses
   get a confetti + haptic celebration (disabled under
   `prefers-reduced-motion`); claim photos carry real alt text.
+- **Autosave + resume**: an unfinished match is saved on-device after
+  every round (seed, bounty order, cards, score, streak, challenge target),
+  so a refresh or phone-browser reload offers a one-tap resume of the exact
+  same match instead of losing progress. Saves expire after 7 days and can
+  be discarded; finished matches clear their save.
