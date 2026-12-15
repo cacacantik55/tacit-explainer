@@ -2,7 +2,7 @@
 
 Built for [poidh bounty #1601](https://poidh.xyz/base/bounty/1601) (ChatEVM x poidh).
 
-Play it: https://raw.githack.com/cacacantik55/tacit-explainer/main/guess-the-winner/index.html
+Play it: https://rawcdn.githack.com/cacacantik55/tacit-explainer/3a4dc199d6575f59311fccc77a1f889e79ebe4a5/guess-the-winner/index.html
 
 A game, not a dashboard: every round is a real, finished poidh bounty with
 real claim photos and the winning claim hidden among the others. You guess
@@ -20,7 +20,12 @@ finished bounty.
   (`poidh.xyz/<chain>/bounty/<id>/data`) across Base and Arbitrum — real
   claims, real winners, nothing mocked or snapshotted. Each claim photo is
   resolved from its metadata JSON (`uri` → `image`, IPFS gateways handled),
-  because the claim `uri` is metadata, not an image.
+  because the claim `uri` is metadata, not an image. After the reveal, the
+  winner is also verified directly in the PoidhV3 contract
+  (`0x5555Fa783936C260f77385b4E153B9725feF1719` on Base and Arbitrum):
+  the app reads `bounties(onChainId)` live and checks the on-chain
+  `claimer` against the paid winner, so the ground truth does not rely on
+  the /data endpoint alone.
 - **ChatEVM**: after you pick, the model runs a knockout bracket. Each duel
   asks the actual model on Ethereum mainnet one short question —
   `"<word from claim A> or <word from claim B>"` — via a free `eth_call` to

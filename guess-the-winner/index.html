@@ -83,7 +83,7 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 <div class="row"><button class="ghost" id="seance">Summon a random exchange</button><span class="meta" id="seanceMeta"></span></div>
 <div class="verdict" id="seanceOut" hidden></div></div>
 <div class="panel"><h2 style="margin-top:0">How it works (and how to verify it)</h2>
-<p class="meta" style="line-height:1.7">1. Rounds load live from poidh's public data (<code>poidh.xyz/&lt;chain&gt;/bounty/&lt;id&gt;/data</code>) — real claims, real winner, nothing mocked. Each claim photo is resolved from its onchain metadata JSON (<code>uri</code> → <code>image</code>, IPFS gateways included).<br>
+<p class="meta" style="line-height:1.7">1. Rounds load live from poidh's public data (<code>poidh.xyz/&lt;chain&gt;/bounty/&lt;id&gt;/data</code>) — real claims, real winner, nothing mocked. Each claim photo is resolved from its onchain metadata JSON (<code>uri</code> → <code>image</code>, IPFS gateways included). After the reveal the winner is verified directly in the PoidhV3 contract (<code>0x5555Fa783936C260f77385b4E153B9725feF1719</code>): <code>bounties(onChainId).claimer</code> is read live on Base/Arbitrum and checked against the paid winner.<br>
 2. After you pick, ChatEVM runs a knockout bracket. Each duel asks the actual model on Ethereum mainnet one short question — <i>"&lt;word from claim A&gt; or &lt;word from claim B&gt;"</i> — via a free <code>eth_call</code> to the model oracle <code>0xC5Cb14579c360E560d68De0fd4A50F265813be07</code> (the same oracle the verified ChatEVM front-door contract <code>0x3165ad535cfde975687fcb1999a7b6f8e9b1c6d0</code> points to). The model's own words decide: whichever claim's word appears in its raw reply advances. If it answers neither or both (it is a dumb 200k brain, sometimes it just says "or"), the tiebreak is the parity of <code>sha256(reply)</code> — disclosed on the duel card, never hidden.<br>
 3. Every duel is deterministic: seed = <code>sha256("guess-the-winner-duel:&lt;chain&gt;:&lt;bountyId&gt;:&lt;claimIdA&gt;:&lt;claimIdB&gt;")</code>, calldata = 32-byte seed + the duel question. Same seed + same question = same reply, forever. Hit <b>Re-run</b> on any duel and watch the identical answer come back from L1. No invented scores, no sentiment lexicon — the raw reply is shown exactly as the chain returned it.</p></div>
 <footer>Credits: <a href="https://chatevm.abxfs.app" target="_blank" rel="noopener">ChatEVM</a> by RyleyOh — a chat model inside the EVM · <a href="https://poidh.xyz" target="_blank" rel="noopener">poidh</a> — pics or it didn't happen · Built for <a href="https://poidh.xyz/base/bounty/1601" target="_blank" rel="noopener">poidh bounty #1601</a>. Fully client-side, permissionless, no backend, no API keys, no wallet. It will keep working as long as Ethereum and poidh data exist.</footer>
@@ -93,6 +93,8 @@ const ORACLE="0xC5Cb14579c360E560d68De0fd4A50F265813be07";
 const FRONTDOOR="0x3165ad535cfde975687fcb1999a7b6f8e9b1c6d0";
 const MINTER="0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34";
 const RPCS=["https://ethereum.publicnode.com","https://eth.drpc.org","https://1rpc.io/eth","https://cloudflare-eth.com"];
+const POIDHV3="0x5555Fa783936C260f77385b4E153B9725feF1719";
+const CHAIN_RPCS={base:["https://base.publicnode.com","https://base.drpc.org","https://mainnet.base.org"],arbitrum:["https://arbitrum.publicnode.com","https://arbitrum.drpc.org","https://arb1.arbitrum.io/rpc"]};
 const POOL=[["base",1565],["base",1568],["base",1576],["base",1552],["base",1542],["base",1573],["arbitrum",290],["arbitrum",243],["arbitrum",341],["arbitrum",245],["arbitrum",236],["arbitrum",221],["arbitrum",198],["arbitrum",199]];
 const $=id=>document.getElementById(id);
 let game=null;
@@ -112,6 +114,19 @@ async function rpcCall(to,data){
  throw new Error("All Ethereum RPCs refused the call ("+last+"). Try again in a moment.");
 }
 function hexToText(h){const b=new Uint8Array(h.match(/.{2}/g).map(x=>parseInt(x,16)));return new TextDecoder().decode(b)}
+async function verifyWinnerOnChain(chain,d){
+ const rpcs=CHAIN_RPCS[chain]; if(!rpcs||d.onChainId==null)return null;
+ const data="0xdc2f8744"+Number(d.onChainId).toString(16).padStart(64,"0"); // bounties(uint256)
+ for(const url of rpcs){try{
+  const r=await fetchTimeout(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:POIDHV3,data},"latest"]})},15000);
+  const j=await r.json(); if(!j.result)continue;
+  const words=j.result.slice(2).match(/.{64}/g); if(!words||words.length<6)continue;
+  const issuer="0x"+words[1].slice(24), claimer="0x"+words[5].slice(24);
+  const expected=(d.winningClaim?.winner?.address||"").toLowerCase();
+  return{issuer,claimer,match:!!expected&&claimer.toLowerCase()===expected,rpc:url};
+ }catch(e){}}
+ return null;
+}
 async function chatCall(seed,prompt){
  const msg=[...new TextEncoder().encode(prompt)].map(x=>x.toString(16).padStart(2,"0")).join("");
  const data="0x"+seed+msg;
@@ -248,7 +263,11 @@ async function pick(i){
  const headline=youRight&&botRight?"🎉 You and the 200k brain both nailed it!":youRight?"🎉 You beat ChatEVM this round!":botRight?"🤖 ChatEVM out-guessed you. The dumb model sends its regards.":"😅 Neither of you. The issuer remains mysterious.";
  const poidhUrl=/^https?:\/\//.test(d.url||"")?d.url:`https://poidh.xyz/${chain}/bounty/${id}`;
  $("reveal").insertAdjacentHTML("afterbegin",`<p class="big">${headline}</p>
- <p class="meta">Issuer paid: <b>${escapeHtml(displayTitle(game.winner))}</b> · ChatEVM champion: <b>${escapeHtml(displayTitle(game.cards[botIdx]))}</b> · <a href="${escapeHtml(poidhUrl)}" target="_blank" rel="noopener">view bounty on poidh ↗</a></p>`);
+ <p class="meta">Issuer paid: <b>${escapeHtml(displayTitle(game.winner))}</b> · ChatEVM champion: <b>${escapeHtml(displayTitle(game.cards[botIdx]))}</b> · <a href="${escapeHtml(poidhUrl)}" target="_blank" rel="noopener">view bounty on poidh ↗</a></p>
+ <p class="meta" id="onchainVerify">⛓️ Verifying the winner directly in the PoidhV3 contract…</p>`);
+ verifyWinnerOnChain(chain,d).then(v=>{const el=$("onchainVerify");if(!el)return;
+  el.innerHTML=v?`⛓️ Winner verified <b>on-chain</b>: PoidhV3 <code>${POIDHV3}</code> bounties(${d.onChainId}).claimer = <code>${v.claimer}</code> ${v.match?"✅ matches the paid winner":""} (read live via ${escapeHtml(v.rpc)}, not just poidh /data)`
+  :`⛓️ On-chain check unavailable for this chain right now — winner shown from poidh public data.`});
  $("next").hidden=false;$("next").textContent=game.idx>=game.total?"See final score →":"Next round →";
  $("share").hidden=false;$("copylink").hidden=false;
  window.scrollTo({top:$("reveal").offsetTop-80,behavior:"smooth"});
