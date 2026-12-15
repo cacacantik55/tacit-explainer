@@ -133,8 +133,8 @@ scratch in this codebase (no rival text/code/images copied):
 - **AGREE/DISAGREE stamp + lifetime accuracy** kept locally across matches.
 - **Ask ChatEVM terminal**: question distilled to ≤4 short words, shrinks
   one word on a too-long revert (disclosed), deterministic seed, raw reply.
-- **Next-bounty hunter**: discovers the latest Base bounty id live by
-  probing (never a hardcoded range), ranks open bounties by a printed
+- **Next-bounty hunter**: discovers the latest Base, Arbitrum and Ethereum bounty ids live from
+  the PoidhV3 counters (bounded probe fallback), ranks open bounties by a printed
   formula (prize USD / (1 + claims) + capped skill-keyword fit), ChatEVM
   duels the top two, champion gets a copyable pitch starter.
 - **Forgotten-bounty rescue**: zero-claim open bounties ranked by printed
@@ -200,13 +200,13 @@ scratch in this codebase (no rival text/code/images copied):
 - **Shared links** (`#d=<promptHex>.<seed>[.<sequel>]`) recompute the dare
   from L1, so a link cannot carry a fake line. `#v=<id>` opens a check.
 - Source is split for size: `index.html` + `app.js` (game) + `lab.js`
-  (Lab, dare, manga court). No build step, no backend, no keys.
+  (Lab, dare, manga court) + `enhance.js` + `judged.js`. No build step, no backend, no keys.
 
 
 ## Back home, lazy Lab and audit hardening
 
-- **Back home everywhere**: a floating `⌂ Back home` button is always
-  visible, the game action row has its own home button, and every Lab /
+- **Back home everywhere**: a floating `⌂ Back home` button appears once you
+  leave the game setup, the game action row has its own home button, and every Lab /
   details flow injects one too. Going home autosaves an unfinished match
   for Resume, clears challenge/dare URL state, collapses bonus panels and
   returns focus to the judge tour without erasing Lab drafts.

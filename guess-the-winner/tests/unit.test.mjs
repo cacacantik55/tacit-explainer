@@ -181,7 +181,10 @@ test("audit regressions: races, forge guards, SW and CSV",()=>{
  assert.match(lab,/walkCap=Math\.min\(112/);
  assert.match(judged,/\[=\+\\-@\\t\\r\]/);
  assert.doesNotMatch(judged,/window\.__judgedArena/);
- assert.match(sw,/guess-the-winner-v20/);
+ const index=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+ const swVersion=sw.match(/guess-the-winner-v(\d+)/);
+ assert.ok(swVersion,"service worker cache version present");
+ for(const src of ["app.js","lab.js","enhance.js","judged.js"])assert.ok(index.includes(`/${src}?v=${swVersion[1]}`),`${src} version matches service worker`);
  assert.match(sw,/k\.startsWith\("guess-the-winner-"\)/);
 });
 
