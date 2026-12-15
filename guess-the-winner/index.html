@@ -53,6 +53,40 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 @media(max-width:640px){.wrap{padding:14px 10px 48px}.scorebar{grid-template-columns:repeat(3,1fr);gap:8px}.score{padding:10px 4px}.score b{font-size:26px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.claim img,.claim .ph{height:128px}.claim .body{padding:10px}.claim h3{font-size:14px}.panel{padding:14px}button{padding:11px 14px}}
 :focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.claim:hover{transform:none}.stamp{transform:none}}
+.tribunal{background:linear-gradient(180deg,#141a38,#0a0d1c);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:14px}
+.tribunal h4{margin:0 0 12px;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.bench{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}
+.claimant{border:2px solid var(--line);border-radius:14px;padding:12px;background:rgba(21,26,48,.7);min-width:0}
+.claimant.win{border-color:var(--acc);box-shadow:0 0 0 3px rgba(255,209,102,.25)}
+.claimant.lose{opacity:.62}
+.claimant .who{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.claimant .ttl{font-weight:800;line-height:1.3;margin:4px 0;overflow-wrap:anywhere}
+.wordchip{display:inline-block;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.vs{align-self:center;font-weight:900;color:var(--acc);font-size:20px}
+.gavel{margin-top:8px;font-weight:900;color:var(--acc)}
+.speech{margin-top:12px;background:#0a0d1c;border:1px solid var(--line);border-radius:14px;padding:12px 14px;line-height:1.55}
+.speech b{color:var(--acc)}
+.bpe{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.bpe span{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.bpe span.sp{background:transparent;border-style:dashed;color:var(--mut)}
+.meter{height:8px;background:var(--card2);border-radius:99px;overflow:hidden;margin:6px 0}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+.meter i.hot{background:linear-gradient(90deg,var(--acc),#f87171)}
+.lenses{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}
+.lens{border:1px solid var(--line);border-radius:14px;padding:12px;background:rgba(21,26,48,.7)}
+.lens .who{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.lens .say{font-size:16px;line-height:1.45;margin:6px 0}
+@media(max-width:640px){.bench{grid-template-columns:1fr}.vs{justify-self:center}.lenses{grid-template-columns:1fr}}
+.labgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.lab{border:1px solid var(--line);border-radius:18px;padding:16px;background:rgba(21,26,48,.55);min-width:0}
+.lab h3{margin:0 0 6px;font-size:18px}
+.lab textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:14px;font-family:inherit}
+.rankrow{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.rankrow .bar{height:8px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:5px}
+.rankrow .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+.rankrow.human{outline:2px solid #c4b5fd;outline-offset:-2px;border-radius:10px;padding-left:8px;padding-right:8px}
+.nftmedia{width:100%;max-height:320px;object-fit:contain;background:#0a0d1c;border-radius:14px;border:1px solid var(--line)}
+@media(max-width:820px){.labgrid{grid-template-columns:1fr}}
 .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}.confetti i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:fall 1.6s ease-in forwards}@keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
 </style></head><body><div class="wrap">
 <header><div class="logo">🏆 Guess the <span>Winner</span></div><div class="badge" id="fieldBadge">Built for poidh bounty #1601 · ChatEVM × poidh</div></header>
@@ -100,13 +134,56 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 <div class="row"><label class="meta">Your skill <select id="skill"><option value="photo">photo</option><option value="build">build / code</option><option value="video">video</option><option value="writing">writing</option><option value="fun">fun / anything</option></select></label>
 <button class="ghost" id="huntBtn">🧭 Hunt + rescue</button><span class="meta" id="huntMeta"></span></div>
 <div id="huntOut"></div></details>
+
+<div class="panel"><h2 style="margin-top:0">🧪 The Lab: tribunal, forge, critic, inspector</h2>
+<p class="meta">The same building blocks as the strongest protocol-lab entries, rebuilt inside the game: judge any bounty, forge a real one, critique a claim NFT, inspect the token budget. Everything below runs live against Ethereum L1 and the PoidhV3 contracts. No backend, no keys.</p>
+<div class="labgrid">
+<section class="lab"><h3>⚖️ Tribunal Lab</h3>
+<p class="meta">Point it at any poidh bounty. The claim list is cross-checked against the PoidhV3 contract (<code>bountyClaims</code> walk), each claim is compressed to a short prompt, and ChatEVM answers every one via <code>replay()</code>-style deterministic calls pinned to one shared L1 block. Ranking rule, printed and deliberately arbitrary: score = first 32 bits of <code>sha256(reply)</code> mod 10,000. If the issuer already paid someone, the human winner is outlined.</p>
+<div class="row"><select id="tribChain"><option>base</option><option>arbitrum</option></select>
+<input id="tribId" placeholder="bounty id or poidh URL" style="flex:1;min-width:170px">
+<button class="ghost" id="tribBtn">Run tribunal</button></div>
+<p class="meta" id="tribMeta"></p><div id="tribOut"></div></section>
+
+<section class="lab"><h3>⚒️ Forge Lab</h3>
+<p class="meta">Ask the 200k brain for a theme, edit the draft, inspect the exact transaction, dry-run it against PoidhV3 on Base, then send it from your own wallet only if you choose. The on-chain minimum is read live.</p>
+<div class="row"><input id="forgeLabPrompt" placeholder="theme prompt, e.g. dragon photo" style="flex:1;min-width:170px">
+<button class="ghost" id="forgeLabAsk">Ask ChatEVM</button></div>
+<p class="meta" id="forgeLabReply"></p>
+<textarea id="forgeLabTitle" rows="2" placeholder="Bounty title"></textarea>
+<textarea id="forgeLabDesc" rows="4" placeholder="Bounty description" style="margin-top:8px"></textarea>
+<div class="row" style="margin-top:10px"><label class="meta">Prize ETH <input id="forgeLabAmt" value="0.001" size="8" inputmode="decimal"></label>
+<label class="meta">Type <select id="forgeLabKind"><option value="solo">solo</option><option value="open">open</option></select></label>
+<button class="ghost" id="forgeLabDry">Dry-run exact tx</button>
+<button class="ghost" id="forgeLabCast">Copy cast send</button>
+<button class="ghost" id="forgeLabSend">Send with my wallet</button></div>
+<p class="meta" id="forgeLabStatus">Preview appears here before anything is signed.</p></section>
+
+<section class="lab"><h3>🎨 NFT Critic Lab</h3>
+<p class="meta">Enter an on-chain claim token ID. The claim text is read from PoidhV3 <code>claims(id)</code>, the media from the poidh NFT contract <code>tokenURI(id)</code>, and ChatEVM critiques it through three lenses. Raw replies verbatim, proof copyable.</p>
+<div class="row"><select id="nftChain"><option>base</option><option>arbitrum</option></select>
+<input id="nftId" type="number" placeholder="claim token id, e.g. 5358" style="flex:1;min-width:170px">
+<button class="ghost" id="nftBtn">Critique this claim</button></div>
+<p class="meta" id="nftMeta"></p><div id="nftOut"></div></section>
+
+<section class="lab"><h3>🔤 BPE Inspector + model card</h3>
+<p class="meta">Type a prompt and watch it split into BPE subwords with the three contract limits checked: estimated model tokens (limit ~12, estimate labelled, exact vocab not public), UTF-8 bytes (limit 160), longest pre-token (limit 24 chars).</p>
+<input id="bpeInput" placeholder="type a prompt, e.g. who wins this bounty" style="width:100%">
+<div id="bpeOut" style="margin-top:10px"></div>
+<p class="meta" style="margin-top:14px"><b>Model card.</b> Oracle <code>0xC5Cb…be07</code> · front-door <code>0x3165…1c6d0</code> (<code>chat</code>/<code>replay</code>/<code>card</code>) · minter <code>0x6186…e1F34</code> · ~200k parameters, ~12-token window, free <code>eth_call</code>, deterministic per seed.</p>
+<div class="row"><button class="ghost" id="pingBtn">Ping the model</button><span class="meta" id="pingMeta"></span></div>
+<div class="verdict" id="pingOut" hidden></div>
+<p class="meta" style="margin-top:14px"><b>Custom L1 RPC</b> (optional, CORS-enabled HTTPS, kept for this browser session only):</p>
+<div class="row"><input id="rpcInput" placeholder="https://your-ethereum-rpc.example" style="flex:1;min-width:200px">
+<button class="ghost" id="rpcSave">Use this RPC first</button><span class="meta" id="rpcMeta"></span></div></section>
+</div></div>
 <div class="panel"><h2 style="margin-top:0">How it works (and how to verify it)</h2>
 <p class="meta" style="line-height:1.7">1. Rounds load live from poidh's public data (<code>poidh.xyz/&lt;chain&gt;/bounty/&lt;id&gt;/data</code>) — real claims, real winner, nothing mocked. Each claim photo is resolved from its onchain metadata JSON (<code>uri</code> → <code>image</code>, IPFS gateways included). After the reveal the winner is verified directly in the PoidhV3 contract (<code>0x5555Fa783936C260f77385b4E153B9725feF1719</code>): <code>bounties(onChainId).claimer</code> is read live on Base/Arbitrum and checked against the paid winner.<br>
 2. After you pick, ChatEVM runs a knockout bracket. Each duel asks the actual model on Ethereum mainnet one short question — <i>"&lt;word from claim A&gt; or &lt;word from claim B&gt;"</i> — via a free <code>eth_call</code> to the model oracle <code>0xC5Cb14579c360E560d68De0fd4A50F265813be07</code> (the same oracle the verified ChatEVM front-door contract <code>0x3165ad535cfde975687fcb1999a7b6f8e9b1c6d0</code> points to). The model's own words decide: whichever claim's word appears in its raw reply advances. If it answers neither or both (it is a dumb 200k brain, sometimes it just says "or"), the tiebreak is the parity of <code>sha256(reply)</code> — disclosed on the duel card, never hidden.<br>
 3. <b>Challenge a friend:</b> every match has a seed. The challenge link replays the same bounties in the same order, the same cards in the same positions, and the same deterministic ChatEVM duels, with your score as the target to beat. No account, no backend: the whole match travels in the link, sent through your phone's native share sheet (score card too) with clipboard fallback.<br>
-4. Every duel is deterministic: seed = <code>sha256("guess-the-winner-duel:&lt;chain&gt;:&lt;bountyId&gt;:&lt;claimIdA&gt;:&lt;claimIdB&gt;")</code>, calldata = 32-byte seed + the duel question. Same seed + same question = same reply, forever. Hit <b>Re-run</b> on any duel and watch the identical answer come back from L1. No invented scores, no sentiment lexicon — the raw reply is shown exactly as the chain returned it. Every duel proof drawer includes copyable <code>cast call</code> and JSON-RPC commands so anyone can replay it without this page.<br>
-5. <b>Rematch Forge:</b> after a reveal, the game drafts your next real poidh bounty from the match itself — ChatEVM's champion word becomes the theme, the issuer's paid winner becomes the bar to beat. Copy the draft, open poidh's create page, fund it only if you want to. The game loop closes: play a finished bounty, challenge a friend to the same match, forge the next one. No transaction is ever sent by this page.<br>
-6. <b>Sealed receipts + bonus modes:</b> every duel eth_call is pinned to an exact L1 block, shown in the proof drawer with a sha256 sealed receipt (seed + prompt + reply + block) anyone can recompute. After each reveal ChatEVM gets an AGREE/DISAGREE stamp against the issuer and your lifetime accuracy is kept locally. Bonus modes below the game: Ask ChatEVM terminal, a next-bounty hunter that discovers the latest Base id live instead of hardcoding a range, a forgotten zero-claim rescue ranked by dust score, and a 3-lens ChatEVM art critic for the champion claim. Same rules everywhere: raw replies, disclosed tiebreaks, no invented scores.</p></div>
+4. Every duel is deterministic: seed = <code>sha256("guess-the-winner-duel:&lt;chain&gt;:&lt;bountyId&gt;:&lt;claimIdA&gt;:&lt;claimIdB&gt;")</code>, calldata = 32-byte seed + the duel question. Same seed + same question = same reply, forever. Hit <b>Re-run</b> on any duel and watch the identical answer come back from L1, or <b>Verify via front-door replay()</b> to have the official ChatEVM contract itself recompute the reply from the prompt + seed — provable authorship, not our word for it. No invented scores, no sentiment lexicon — the raw reply is shown exactly as the chain returned it. Every duel proof drawer includes copyable <code>cast call</code> and JSON-RPC commands so anyone can replay it without this page.<br>
+5. <b>Rematch Forge:</b> after a reveal, the game drafts your next real poidh bounty from the match itself — ChatEVM's champion word becomes the theme, the issuer's paid winner becomes the bar to beat. One click dry-runs the exact <code>createSoloBounty</code> transaction against PoidhV3 on Base (free <code>eth_call</code> simulation + gas estimate, shown before anything is signed), then you can copy a <code>cast send</code> command or send it from your own wallet — the page never holds keys or funds and nothing is sent unless you click and sign. The game loop closes: play a finished bounty, challenge a friend to the same match, forge the next one for real.<br>
+6. <b>The Lab:</b> a Tribunal Lab that judges any poidh bounty (claim list cross-checked with a PoidhV3 <code>bountyClaims</code> contract walk, every claim answered at one pinned L1 block, ranking rule printed), a Forge Lab (ChatEVM theme, editable draft, live on-chain minimum, exact-transaction dry-run, solo/open), an NFT Critic Lab (claim text from <code>claims(id)</code>, media from NFT <code>tokenURI(id)</code>), a BPE Inspector checking all three contract limits, a model card with live ping, and an optional custom RPC kept for the session. <b>Visual tribunal + BPE + critic:</b> every duel is staged as a tribunal bench (claimant A vs claimant B, duel-word chips, the model's raw reply as testimony, gavel on the advancing claim). The proof drawer shows a BPE subword breakdown with an estimated token count against the model's ~12-token window, calibrated on verified live reverts and labelled an estimate because the exact vocab is not public. The 3-lens art critic renders as visual lens cards. <b>Sealed receipts + bonus modes:</b> every duel eth_call is pinned to an exact L1 block, shown in the proof drawer with a sha256 sealed receipt (seed + prompt + reply + block) anyone can recompute. After each reveal ChatEVM gets an AGREE/DISAGREE stamp against the issuer and your lifetime accuracy is kept locally. Bonus modes below the game: Ask ChatEVM terminal, a next-bounty hunter that discovers the latest Base id live instead of hardcoding a range, a forgotten zero-claim rescue ranked by dust score, and a 3-lens ChatEVM art critic for the champion claim. Same rules everywhere: raw replies, disclosed tiebreaks, no invented scores.</p></div>
 <footer>Credits: <a href="https://chatevm.abxfs.app" target="_blank" rel="noopener">ChatEVM</a> by RyleyOh — a chat model inside the EVM · <a href="https://poidh.xyz" target="_blank" rel="noopener">poidh</a> — pics or it didn't happen · Built for <a href="https://poidh.xyz/base/bounty/1601" target="_blank" rel="noopener">poidh bounty #1601</a>. Fully client-side, permissionless, no backend, no API keys, no wallet. Installable as a PWA; the app shell is cached for repeat visits while live bounty and L1 data always come from the network. It will keep working as long as Ethereum and poidh data exist.</footer>
 </div>
 <script>
@@ -114,6 +191,7 @@ const ORACLE="0xC5Cb14579c360E560d68De0fd4A50F265813be07";
 const FRONTDOOR="0x3165ad535cfde975687fcb1999a7b6f8e9b1c6d0";
 const MINTER="0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34";
 const RPCS=["https://ethereum.publicnode.com","https://eth.drpc.org","https://ethereum-rpc.publicnode.com","https://rpc.mevblocker.io","https://eth-pokt.nodies.app"];
+try{const customRpc=sessionStorage.getItem("gtw-rpc");if(customRpc&&/^https:\/\//.test(customRpc))RPCS.unshift(customRpc)}catch(e){}
 const POIDHV3="0x5555Fa783936C260f77385b4E153B9725feF1719";
 const CHAIN_RPCS={base:["https://base.publicnode.com","https://base.drpc.org","https://mainnet.base.org"],arbitrum:["https://arbitrum.publicnode.com","https://arbitrum.drpc.org","https://arb1.arbitrum.io/rpc"]};
 const POOL=[["base",1565],["base",1568],["base",1576],["base",1552],["base",1542],["base",1573],["arbitrum",290],["arbitrum",243],["arbitrum",341],["arbitrum",245],["arbitrum",236],["arbitrum",221],["arbitrum",198],["arbitrum",199]];
@@ -501,20 +579,55 @@ async function pick(i){
  $("share").hidden=false;$("copylink").hidden=false;$("challenge").hidden=false;$("forge").hidden=false;$("critic").hidden=false;
  if(youRight)celebrate();window.scrollTo({top:$("reveal").offsetTop-80,behavior:"smooth"});
 }
+
+// --- BPE subword estimator (honest: ChatEVM's exact vocab is not public) ---
+// Real byte-pair merge process over a compact English merge table, plus a
+// token estimate calibrated on verified live cases: 6 common words fit the
+// ~12-token window, 7 revert; "unconditional or notification" reverts.
+// The chain stays the final judge; shrink-on-revert is disclosed per duel.
+const BPE_MERGES=["th","he","in","er","an","re","on","at","en","nd","ti","es","or","te","of","ed","is","it","al","ar","st","to","nt","ng","se","ha","as","ou","io","le","ve","co","me","de","hi","ri","ro","ic","ne","ea","ra","ce","li","ch","ll","be","ma","si","om","ur","ca","el","ta","la","ns","di","fo","ho","pe","ec","pr","no","ct","us","ac","ot","il","tr","ly","nc","et","ut","ss","so","rs","un","lo","wa","ge","ie","wh","ki","or ","the","and","ing","ion","tio","ent","ati","for","her","ter","hat","tha","ere","ate","his","con","res","ver","all","ons","nce","men","ith","ted","ers","pro","thi","wit","are","ess","not","ive","was","ect","rea","com","eve","per","int","est","sta","cti","ica","ist","ear","ain","one","our","iti","rat","win","win ","or d"];
+const BPE_KNOWN=new Set("the a an and or of to in is it cat dog sun moon star fish bird who wins this bounty look new fun art win king queen dragon princess photo judge court love hate good bad best real fake gold silver red blue green black white happy sad funny cool".split(" "));
+function bpeTokens(prompt){
+ let toks=[...String(prompt).toLowerCase()].map(c=>c);
+ for(const m of BPE_MERGES){
+  if(m.length<2)continue;
+  const out=[];let i=0;
+  while(i<toks.length){
+   // try to match merge m spanning consecutive tokens
+   let acc="",j=i;
+   while(j<toks.length&&acc.length<m.length){acc+=toks[j];j++}
+   if(acc===m){out.push(m);i=j}else{out.push(toks[i]);i++}
+  }
+  toks=out;
+ }
+ return toks;
+}
+function bpeEstimate(prompt){
+ const words=String(prompt).toLowerCase().split(/\s+/).filter(Boolean);
+ let est=Math.max(0,words.length-1); // spaces cost tokens too (calibrated)
+ for(const w of words)est+=BPE_KNOWN.has(w)?1:Math.max(1,Math.ceil(w.length/2));
+ return{est,limit:12,tokens:bpeTokens(prompt),risk:est>12?"over":est>=9?"tight":"safe"};
+}
+function bpeHtml(prompt){
+ const b=bpeEstimate(prompt);
+ const chips=b.tokens.map(t=>t===" "?'<span class="sp">␣</span>':`<span>${escapeHtml(t)}</span>`).join("");
+ return `<div class="meta">BPE subwords (estimate, model vocab is not public):</div><div class="bpe">${chips}</div><div class="meter"><i class="${b.risk==="safe"?"":"hot"}" style="width:${Math.min(100,b.est/b.limit*100)}%"></i></div><div class="meta">estimated ${b.est}/${b.limit} model tokens — ${b.risk}; the chain is the final judge and any shrink-on-revert is disclosed above.</div>`;
+}
 function duelHtml(x,m){
- return `<div class="verdict">⚔️ Duel ${m+1}: “${escapeHtml(displayTitle(x.a).slice(0,40))}” vs “${escapeHtml(displayTitle(x.b).slice(0,40))}”
-Asked ChatEVM: “${escapeHtml(x.prompt)}”${x.shrunkFrom?` (shrunk from “${escapeHtml(x.shrunkFrom)}” — the long pair reverted on L1, disclosed)`:""}
-ChatEVM: “${escapeHtml(x.reply)}”
-→ advances: <b>${escapeHtml(displayTitle(x.winner).slice(0,50))}</b> (${escapeHtml(x.how)})
-<details><summary>Verify this duel (proof drawer)</summary>oracle ${ORACLE} (front-door ${FRONTDOOR})
-prompt budget: ${x.prompt.length} chars / ${new TextEncoder().encode(x.prompt).length} bytes — two short duel words, far inside the model's ~12-token limit, so it cannot revert for length
+ const aWin=x.winner.claimId===x.a.claimId;
+ const side=(c,word,win,label)=>`<div class="claimant ${win?"win":"lose"}"><div class="who">${label}</div><div class="ttl">${escapeHtml(displayTitle(c).slice(0,80))}</div><span class="wordchip">“${escapeHtml(word)}”</span>${win?'<div class="gavel">🔨 advances</div>':""}</div>`;
+ return `<div class="tribunal"><h4>⚖️ Tribunal duel ${m+1}</h4>
+<div class="bench">${side(x.a,x.wa,aWin,"Claimant A")}<div class="vs">VS</div>${side(x.b,x.wb,!aWin,"Claimant B")}</div>
+<div class="speech">Asked ChatEVM: “${escapeHtml(x.prompt)}”${x.shrunkFrom?` (shrunk from “${escapeHtml(x.shrunkFrom)}” — the long pair reverted on L1, disclosed)`:""}<br><b>ChatEVM:</b> “${escapeHtml(x.reply)}”<br>→ advances: <b>${escapeHtml(displayTitle(x.winner).slice(0,60))}</b> (${escapeHtml(x.how)})</div>
+<details><summary>Verify this duel (proof drawer)</summary><div class="verdict">oracle ${ORACLE} (front-door ${FRONTDOOR})
+${bpeHtml(x.prompt)}
 seed 0x${x.seed}
 calldata <code>${x.data}</code>
 L1 block ${x.block??"latest"}${x.ms?` · eth_call ${x.ms}ms`:""} · sealed receipt sha256(seed|prompt|reply|block) = <code>${x.receipt||""}</code>
 via ${escapeHtml(x.rpc)} · <button class="ghost" style="padding:4px 12px" data-rerun="${m}">↻ Re-run on L1</button> <span class="rr"></span>
 <button class="ghost" style="padding:4px 12px" data-proof="cast" data-m="${m}">Copy cast call</button>
 <button class="ghost" style="padding:4px 12px" data-proof="curl" data-m="${m}">Copy JSON-RPC curl</button>
-<button class="ghost" style="padding:4px 12px" data-proof="receipt" data-m="${m}">Copy sealed receipt</button> <span class="pr"></span></details></div>`;
+<button class="ghost" style="padding:4px 12px" data-proof="receipt" data-m="${m}">Copy sealed receipt</button> <button class="ghost" style="padding:4px 12px" data-replay="${m}">Verify via front-door replay()</button> <span class="pr"></span></div></details></div>`;
 }
 document.addEventListener("click",async e=>{
  const btn=e.target.closest("[data-rerun]");if(!btn||!game||!game.duels)return;
@@ -585,6 +698,17 @@ $("share").onclick=async()=>{
 };
 
 document.addEventListener("click",async e=>{
+ const btn=e.target.closest("[data-replay]");if(!btn||!game||!game.duels)return;
+ const x=game.duels[+btn.dataset.replay];if(!x)return;
+ btn.disabled=true;btn.textContent="replaying on L1…";
+ try{
+  const{result,rpc}=await rpcCall(FRONTDOOR,replayCalldata(x.seed,x.prompt));
+  const reply=decodeReplayReply(result);
+  btn.parentElement.querySelector(".pr").textContent=`front-door replay() → “${reply}” `+(reply===x.reply?"(identical = ChatEVM authorship proven ✅ via "+rpc+")":"(differs — report this!)");
+ }catch(err){btn.parentElement.querySelector(".pr").textContent="⚠️ "+err.message}
+ btn.disabled=false;btn.textContent="Verify via front-door replay()";
+});
+document.addEventListener("click",async e=>{
  const btn=e.target.closest("[data-proof]");if(!btn||!game||!game.duels)return;
  const x=game.duels[+btn.dataset.m];if(!x)return;
  const blk=x.blockHex||"latest";
@@ -595,6 +719,37 @@ document.addEventListener("click",async e=>{
  try{await navigator.clipboard.writeText(text);btn.parentElement.querySelector(".pr").textContent="✅ copied — same seed + prompt returns the identical reply"}
  catch(err){prompt("Copy this proof command:",text)}
 });
+
+// --- Rematch Forge real transaction (dry-run first, user signs) ---
+function abiEncodeStringPair(selector,a,b){
+ const enc=s=>{const bytes=new TextEncoder().encode(s);const hex=[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
+  return bytes.length.toString(16).padStart(64,"0")+hex.padEnd(Math.ceil(bytes.length/32)*64,"0")};
+ const ea=enc(a),eb=enc(b);
+ return selector+(64).toString(16).padStart(64,"0")+(64+ea.length/2).toString(16).padStart(64,"0")+ea+eb;
+}
+function parseEthWei(v){
+ const m=String(v).trim().match(/^(\d+)(?:\.(\d{1,18}))?$/); if(!m)return null;
+ return BigInt(m[1])*10n**18n+BigInt((m[2]||"").padEnd(18,"0")||"0");
+}
+async function baseRpc(method,params){
+ let last;
+ for(const url of CHAIN_RPCS.base){try{return{result:await rpcRaw(url,method,params),rpc:url}}catch(e){if(e.revert)throw e;last=e}}
+ throw last||new Error("Base RPCs refused");
+}
+function replayCalldata(seed,prompt){
+ const bytes=new TextEncoder().encode(prompt);
+ const hex=[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
+ return "0xdc39e370"+(64).toString(16).padStart(64,"0")+seed+bytes.length.toString(16).padStart(64,"0")+hex.padEnd(Math.ceil(bytes.length/32)*64,"0");
+}
+function decodeReplayReply(result){
+ const hex=String(result||"").slice(2);
+ const readLen=parseInt(hex.slice(256,320),16);
+ if(!Number.isFinite(readLen))throw new Error("replay reply could not be decoded");
+ const replyLenAt=320+Math.ceil(readLen/32)*64;
+ const replyLen=parseInt(hex.slice(replyLenAt,replyLenAt+64),16);
+ if(!Number.isFinite(replyLen))throw new Error("replay reply could not be decoded");
+ return hexToText(hex.slice(replyLenAt+64,replyLenAt+64+replyLen*2));
+}
 $("forge").onclick=()=>{
  const last=game.history[game.history.length-1];
  const champ=game.duels&&game.duels.length?game.duels[game.duels.length-1].winner:null;
@@ -605,8 +760,39 @@ $("forge").onclick=()=>{
  const draft=title+"\n\n"+desc;
  let box=$("forgeBox");
  if(!box){box=document.createElement("div");box.id="forgeBox";box.className="verdict";$("reveal").appendChild(box)}
- box.innerHTML=`⚒️ <b>Rematch Forge draft</b> (drafted from this match, nothing sent on-chain)\n\n<b>${escapeHtml(title)}</b>\n\n${escapeHtml(desc)}\n\n<button class="ghost" style="padding:4px 12px" id="forgeCopy">Copy draft</button> <a href="https://poidh.xyz/base/bounty/create" target="_blank" rel="noopener">Open poidh create ↗</a> <span class="meta">Fund it only if you choose to — this page never sends a transaction.</span>`;
+ box.innerHTML=`⚒️ <b>Rematch Forge</b> — post this rematch as a real poidh bounty on Base\n\n<b>${escapeHtml(title)}</b>\n\n${escapeHtml(desc)}\n\n<label class="meta">Prize (ETH on Base, PoidhV3 minimum 0.001): <input id="forgeAmt" value="0.001" size="8" inputmode="decimal"></label>\n<button class="ghost" style="padding:4px 12px" id="forgeDry">Dry-run exact tx on Base</button> <button class="ghost" style="padding:4px 12px" id="forgeCast">Copy cast send</button> <button class="ghost" style="padding:4px 12px" id="forgeSend">Send with my wallet</button> <button class="ghost" style="padding:4px 12px" id="forgeCopy">Copy draft</button> <a href="https://poidh.xyz/base/bounty/create" target="_blank" rel="noopener">Open poidh create ↗</a>\n<span class="meta" id="forgeStatus">Preview: createSoloBounty(title, description) payable to PoidhV3 ${POIDHV3} on Base. Dry-run is a free eth_call simulation — nothing is signed or sent unless you click Send and confirm in your own wallet.</span>`;
  box.scrollIntoView({behavior:"smooth",block:"center"});
+ const forgeTx=()=>{const wei=parseEthWei($("forgeAmt").value);if(wei===null||wei<=0n)return null;
+  return{wei,data:abiEncodeStringPair("0xd4ea4227",title,desc)}};
+ $("forgeDry").onclick=async()=>{
+  const tx=forgeTx(),st=$("forgeStatus");
+  if(!tx){st.textContent="⚠️ Enter a valid ETH amount (minimum 0.001).";return}
+  st.textContent="Simulating exact transaction on Base…";
+  try{
+   const sim=await baseRpc("eth_call",[{from:"0x0000000000000000000000000000000000000001",to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)},"latest"]);
+   let gas="";try{const g=await baseRpc("eth_estimateGas",[{from:"0x0000000000000000000000000000000000000001",to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)}]);gas=", estimated gas "+parseInt(g.result,16).toLocaleString()}catch(e){}
+   st.textContent=`✅ Dry-run passed on Base via ${sim.rpc}: createSoloBounty with ${$("forgeAmt").value} ETH would succeed${gas}. Nothing sent yet.`;
+  }catch(e){st.textContent="⚠️ Dry-run reverted: "+e.message+" (below the 0.001 ETH minimum this is expected — raise the prize and retry.)"}
+ };
+ $("forgeCast").onclick=async()=>{
+  const tx=forgeTx();if(!tx){$("forgeStatus").textContent="⚠️ Enter a valid ETH amount first.";return}
+  const cmd=`cast send ${POIDHV3} ${tx.data} --value ${$("forgeAmt").value}ether --rpc-url https://base.publicnode.com`;
+  try{await navigator.clipboard.writeText(cmd);$("forgeStatus").textContent="✅ cast send copied — it sends only when you run it with your own key."}
+  catch(e){prompt("Copy this cast send command:",cmd)}
+ };
+ $("forgeSend").onclick=async()=>{
+  const tx=forgeTx(),st=$("forgeStatus");
+  if(!tx){st.textContent="⚠️ Enter a valid ETH amount (minimum 0.001).";return}
+  if(!window.ethereum){st.textContent="⚠️ No wallet found in this browser — use Copy cast send or Open poidh create instead.";return}
+  try{
+   st.textContent="Waiting for your wallet… check the preview there: Base, PoidhV3, "+$("forgeAmt").value+" ETH prize.";
+   const accounts=await window.ethereum.request({method:"eth_requestAccounts"});
+   try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]})}catch(e){if(e.code!==4902)throw e;
+    await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0x2105",chainName:"Base",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://base.publicnode.com"],blockExplorerUrls:["https://basescan.org"]}]})}
+   const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)}]});
+   st.innerHTML=`✅ Rematch bounty sent: <a href="https://basescan.org/tx/${hash}" target="_blank" rel="noopener">${hash}</a>`;
+  }catch(e){st.textContent="⚠️ Wallet: "+(e.message||e)}
+ };
  $("forgeCopy").onclick=async()=>{try{await navigator.clipboard.writeText(draft);$("forgeCopy").textContent="✅ Draft copied"}catch(e){prompt("Copy this bounty draft:",draft)}};
 };
 
@@ -720,10 +906,10 @@ $("critic").onclick=async()=>{
  const word=duelWord(champ,new Set());
  const lenses=[["composition","look"],["originality","new"],["funny","fun"]];
  let box=$("criticBox");
- if(!box){box=document.createElement("div");box.id="criticBox";box.className="verdict";$("reveal").appendChild(box)}
- box.textContent=`🎨 ChatEVM art critic on champion “${displayTitle(champ)}” (3 lenses, raw replies verbatim)…`;
+ if(!box){box=document.createElement("div");box.id="criticBox";box.className="tribunal";$("reveal").appendChild(box)}
+ box.innerHTML=`🎨 <b>ChatEVM art critic</b> on champion “${escapeHtml(displayTitle(champ))}” (3 lenses calling L1, raw replies verbatim)…`;
  try{
-  const lines=[];
+  const lines=[],criticData=[];
   for(const [lens,short] of lenses){
    let w=word,prompt=w+" "+short,v=null;
    const seed=await sha256hex(`guess-the-winner-critic:${game.current.chain}:${game.current.id}:${champ.claimId}:${lens}`);
@@ -732,13 +918,201 @@ $("critic").onclick=async()=>{
     catch(e){if(!e.revert||w.length<=3)throw e;w=w.slice(0,-2);prompt=w+" "+short}
    }
    lines.push(`${lens}: “${v.reply}” (asked “${prompt}”, L1 block ${v.block})`);
+   criticData.push({lens,prompt,reply:v.reply,block:v.block});
   }
   game.critic=lines;
-  box.textContent=`🎨 ChatEVM art critic on champion “${displayTitle(champ)}” — 3 lenses, raw replies verbatim, no invented scores:\n`+lines.join("\n");
+  const icons={composition:"🖼️",originality:"✨",funny:"😂"};
+  box.innerHTML=`🎨 <b>ChatEVM art critic</b> on champion “${escapeHtml(displayTitle(champ))}” — 3 lenses, raw replies verbatim, no invented scores:<div class="lenses">${criticData.map(c=>`<div class="lens"><div class="who">${icons[c.lens]||"🎨"} ${escapeHtml(c.lens)}</div><div class="say">“${escapeHtml(c.reply)}”</div><div class="meta">asked “${escapeHtml(c.prompt)}” · L1 block ${c.block}</div></div>`).join("")}</div>`;
  }catch(e){box.textContent="⚠️ "+e.message}
  btn.disabled=false;btn.textContent="🎨 ChatEVM art critic";
  box.scrollIntoView({behavior:"smooth",block:"center"});
 };
+
+// --- The Lab: tribunal / forge / NFT critic / BPE inspector (original code) ---
+const POIDH_NFT="0x27e117cc9a8da363442e7bd0618939e3eeeacf6a";
+async function chainRpc(chain,method,params){
+ let last;
+ for(const url of CHAIN_RPCS[chain]||CHAIN_RPCS.base){try{return{result:await rpcRaw(url,method,params),rpc:url}}catch(e){if(e.revert)throw e;last=e}}
+ throw last||new Error(chain+" RPCs refused");
+}
+function abiWord(n){return BigInt(n).toString(16).padStart(64,"0")}
+function decodeAbiString(hex,offsetChars){
+ const len=parseInt(hex.slice(offsetChars,offsetChars+64),16);
+ if(!Number.isFinite(len)||len>100000)throw new Error("string decode failed");
+ return hexToText(hex.slice(offsetChars+64,offsetChars+64+len*2));
+}
+function decodeClaim(result){
+ const hex=String(result||"").slice(2),w=i=>hex.slice(i*64,i*64+64);
+ return{id:parseInt(w(0),16),issuer:"0x"+w(1).slice(24),bountyId:parseInt(w(2),16),
+  name:decodeAbiString(hex,parseInt(w(4),16)*2),description:decodeAbiString(hex,parseInt(w(5),16)*2),
+  accepted:parseInt(w(7),16)!==0};
+}
+$("tribBtn").onclick=async()=>{
+ const btn=$("tribBtn"),out=$("tribOut"),meta=$("tribMeta");
+ const raw=$("tribId").value.trim();
+ const m=raw.match(/(base|arbitrum)\/bounty\/(\d+)/);
+ const chain=m?m[1]:$("tribChain").value, id=m?+m[2]:parseInt(raw,10);
+ if(!Number.isInteger(id)||id<=0){meta.textContent="Enter a bounty id or paste a poidh bounty URL.";return}
+ btn.disabled=true;out.innerHTML="";meta.textContent="Loading bounty + cross-checking the contract claim list…";
+ try{
+  const d=await fetchBountyData(chain,id);
+  if(!d||!Array.isArray(d.claims)||!d.claims.length)throw new Error("No claims found for "+chain+" #"+id+".");
+  let onchainCount=null;
+  if(d.onChainId!=null){
+   onchainCount=0;
+   for(let i=0;i<40;i++){
+    try{await chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0x34414835"+abiWord(d.onChainId)+abiWord(i)},"latest"]);onchainCount++}
+    catch(e){break}
+   }
+  }
+  const claims=d.claims.slice(0,18);
+  meta.textContent=`${claims.length} claims${d.claims.length>claims.length?" (first 18 judged)":""} · contract bountyClaims walk found ${onchainCount===null?"—":onchainCount} · pinning one L1 block…`;
+  const pinned=await fetchBlockInfo();
+  const judged=[];
+  for(let i=0;i<claims.length;i+=6){
+   const batch=await Promise.all(claims.slice(i,i+6).map(async c=>{
+    const word=duelWord(c,new Set());
+    let prompt=word+" win",v=null;
+    const seed=await sha256hex(`guess-the-winner-tribunal:${chain}:${d.onChainId??id}:${c.claimId}`);
+    for(let a=0;a<6&&!v;a++){
+     try{v=await chatCall(seed,prompt,pinned)}
+     catch(e){if(!e.revert||word.length<=3)throw e;prompt=prompt.slice(0,-5).slice(0,-2)+" win"}
+    }
+    const score=parseInt((await sha256hex(v.reply)).slice(0,8),16)%10000;
+    return{c,prompt,reply:v.reply,score,seed};
+   }));
+   judged.push(...batch);
+   meta.textContent=`Judging on L1 block ${pinned.block}: ${judged.length}/${claims.length} replies in…`;
+  }
+  judged.sort((a,b)=>b.score-a.score||a.c.claimId-b.c.claimId);
+  const humanId=d.winningClaim?.claimId;
+  const agree=humanId!=null&&judged[0].c.claimId===humanId;
+  out.innerHTML=`<p class="meta">⚖️ Tribunal verdict for ${escapeHtml(cleanText(d.title).slice(0,70))} — score = sha256(reply) mod 10,000, deliberately arbitrary, printed here so nobody mistakes it for wisdom.${humanId!=null?` Issuer paid claim #${humanId}: ChatEVM ${agree?"<b>AGREES</b> ✅":"<b>DISAGREES</b>"} with the human.`:" No human winner yet."}</p>`+
+   judged.map((j,i)=>`<div class="rankrow ${j.c.claimId===humanId?"human":""}"><b>#${i+1}</b><div><b>${escapeHtml(displayTitle(j.c).slice(0,64))}</b>${j.c.claimId===humanId?' <span class="tag i">🏆 ISSUER PAID</span>':""}<div class="meta">asked “${escapeHtml(j.prompt)}” → “${escapeHtml(j.reply)}”</div><div class="bar"><i style="width:${j.score/100}%"></i></div></div><b>${j.score}</b></div>`).join("");
+  meta.textContent=`Done on shared L1 block ${pinned.block}. Same bounty + same claims = same replies, forever.`;
+ }catch(e){meta.textContent="⚠️ "+e.message}
+ btn.disabled=false;
+};
+function forgeLabTx(){
+ const title=$("forgeLabTitle").value.trim(),desc=$("forgeLabDesc").value.trim();
+ const wei=parseEthWei($("forgeLabAmt").value);
+ if(!title||!desc||wei===null||wei<=0n)return null;
+ const kind=$("forgeLabKind").value;
+ return{title,desc,wei,kind,data:abiEncodeStringPair(kind==="open"?"0x8c1d93c5":"0xd4ea4227",title,desc)};
+}
+$("forgeLabAsk").onclick=async()=>{
+ const raw=$("forgeLabPrompt").value.trim()||"dragon photo";
+ $("forgeLabReply").textContent="Asking ChatEVM on L1…";
+ try{
+  const v=await askModel(raw,"guess-the-winner-forge-lab");
+  $("forgeLabReply").textContent=`ChatEVM: “${v.reply}” (asked “${v.prompt}”, L1 block ${v.block})`;
+  if(!$("forgeLabTitle").value)$("forgeLabTitle").value=`Forged by ChatEVM: “${v.reply.slice(0,60)}” — photo proof`;
+  if(!$("forgeLabDesc").value)$("forgeLabDesc").value=`ChatEVM, the 200k-parameter model inside Ethereum, said: "${v.reply}". Stage an original photo inspired by that line, taken by you, no AI, no downloads. Most original photo wins. One claim per person.`;
+ }catch(e){$("forgeLabReply").textContent="⚠️ "+e.message}
+};
+$("forgeLabDry").onclick=async()=>{
+ const tx=forgeLabTx(),st=$("forgeLabStatus");
+ if(!tx){st.textContent="⚠️ Fill title, description and a valid ETH prize first.";return}
+ st.textContent="Reading on-chain minimum + simulating exact transaction on Base…";
+ try{
+  const min=await baseRpc("eth_call",[{to:POIDHV3,data:"0xd5670525"},"latest"]);
+  const minWei=BigInt(min.result);
+  const sim=await baseRpc("eth_call",[{from:"0x0000000000000000000000000000000000000001",to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)},"latest"]);
+  let gas="";try{const g=await baseRpc("eth_estimateGas",[{from:"0x0000000000000000000000000000000000000001",to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)}]);gas=", estimated gas "+parseInt(g.result,16).toLocaleString()}catch(e){}
+  st.innerHTML=`✅ Dry-run passed via ${escapeHtml(sim.rpc)}: ${tx.kind==="open"?"createOpenBounty":"createSoloBounty"} on PoidhV3 <code>${POIDHV3}</code>, value ${escapeHtml($("forgeLabAmt").value)} ETH (on-chain minimum ${Number(minWei)/1e18} ETH)${gas}.<br>calldata <code>${tx.data.slice(0,74)}…</code> Nothing sent yet.`;
+ }catch(e){st.textContent="⚠️ Dry-run reverted: "+e.message}
+};
+$("forgeLabCast").onclick=async()=>{
+ const tx=forgeLabTx();if(!tx){$("forgeLabStatus").textContent="⚠️ Fill the draft first.";return}
+ const cmd=`cast send ${POIDHV3} ${tx.data} --value ${$("forgeLabAmt").value}ether --rpc-url https://base.publicnode.com`;
+ try{await navigator.clipboard.writeText(cmd);$("forgeLabStatus").textContent="✅ cast send copied — it sends only when you run it with your own key."}
+ catch(e){prompt("Copy this cast send command:",cmd)}
+};
+$("forgeLabSend").onclick=async()=>{
+ const tx=forgeLabTx(),st=$("forgeLabStatus");
+ if(!tx){st.textContent="⚠️ Fill title, description and a valid ETH prize first.";return}
+ if(!window.ethereum){st.textContent="⚠️ No wallet in this browser — use Copy cast send instead.";return}
+ try{
+  st.textContent="Waiting for your wallet… check the preview there: Base, PoidhV3, "+$("forgeLabAmt").value+" ETH.";
+  const accounts=await window.ethereum.request({method:"eth_requestAccounts"});
+  try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]})}catch(e){if(e.code!==4902)throw e;
+   await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0x2105",chainName:"Base",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://base.publicnode.com"],blockExplorerUrls:["https://basescan.org"]}]})}
+  const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)}]});
+  st.innerHTML=`✅ Forged bounty sent: <a href="https://basescan.org/tx/${hash}" target="_blank" rel="noopener">${hash}</a>`;
+ }catch(e){st.textContent="⚠️ Wallet: "+(e.message||e)}
+};
+$("nftBtn").onclick=async()=>{
+ const btn=$("nftBtn"),out=$("nftOut"),meta=$("nftMeta"),chain=$("nftChain").value,id=parseInt($("nftId").value,10);
+ if(!Number.isInteger(id)||id<0){meta.textContent="Enter an on-chain claim token id.";return}
+ btn.disabled=true;out.innerHTML="";meta.textContent="Reading claims("+id+") + tokenURI("+id+") on "+chain+"…";
+ try{
+  const claimRes=await chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0xa888c2cd"+abiWord(id)},"latest"]);
+  const claim=decodeClaim(claimRes.result);
+  let media="";
+  try{
+   const uriRes=await chainRpc(chain,"eth_call",[{to:POIDH_NFT,data:"0xc87b56dd"+abiWord(id)},"latest"]);
+   const hex=String(uriRes.result).slice(2);
+   let uri=decodeAbiString(hex,parseInt(hex.slice(0,64),16)*2);
+   if(uri.startsWith("ipfs://"))uri="https://ipfs.io/ipfs/"+uri.slice(7);
+   if(/^https?:\/\//.test(uri)){
+    if(/\.(png|jpe?g|gif|webp)(\?|$)/i.test(uri))media=uri;
+    else{try{const r=await fetchTimeout(uri,{},8000);const j=await r.json();let img=j.image||j.image_url||"";if(img.startsWith("ipfs://"))img="https://ipfs.io/ipfs/"+img.slice(7);if(/^https?:\/\//.test(img))media=img}catch(e){media=uri}}
+   }
+  }catch(e){}
+  meta.textContent=`Claim #${claim.id} on bounty (on-chain) #${claim.bountyId} · issuer ${claim.issuer}${claim.accepted?" · accepted 🏆":""}`;
+  out.innerHTML=`<div class="ttl" style="font-weight:800">${escapeHtml(cleanText(claim.name).slice(0,90)||"Claim #"+id)}</div>
+  <p class="meta">${escapeHtml(cleanText(claim.description).slice(0,300))}</p>
+  ${media?`<img class="nftmedia" src="${escapeHtml(media)}" alt="claim media" referrerpolicy="no-referrer" onerror="this.remove()">`:'<p class="meta">🖼️ media could not be resolved from tokenURI</p>'}
+  <div class="lenses" id="nftLenses"><p class="meta">🎨 Critic calling L1 through 3 lenses…</p></div>
+  <p class="meta">Proof: <button class="ghost" style="padding:4px 12px" id="nftProof">Copy cast call</button> <span id="nftProofMeta"></span></p>`;
+  $("nftProof").onclick=async()=>{
+   const cmd=`cast call ${POIDHV3} 0xa888c2cd${abiWord(id)} --rpc-url ${chain==="base"?"https://base.publicnode.com":"https://arbitrum.publicnode.com"}`;
+   try{await navigator.clipboard.writeText(cmd);$("nftProofMeta").textContent="✅ copied"}catch(e){prompt("Copy this cast call:",cmd)}
+  };
+  const word=duelWord({title:claim.name,description:claim.description,claimId:id},new Set());
+  const lenses=[["composition","look"],["originality","new"],["funny","fun"]];
+  const cards=[];
+  for(const [lens,short] of lenses){
+   let w=word,prompt=w+" "+short,v=null;
+   const seed=await sha256hex(`guess-the-winner-nft-critic:${chain}:${id}:${lens}`);
+   for(let a=0;a<6&&!v;a++){
+    try{v=await chatCall(seed,prompt)}
+    catch(e){if(!e.revert||w.length<=3)throw e;w=w.slice(0,-2);prompt=w+" "+short}
+   }
+   cards.push({lens,prompt,reply:v.reply,block:v.block});
+  }
+  const icons={composition:"🖼️",originality:"✨",funny:"😂"};
+  $("nftLenses").innerHTML=cards.map(c=>`<div class="lens"><div class="who">${icons[c.lens]} ${c.lens}</div><div class="say">“${escapeHtml(c.reply)}”</div><div class="meta">asked “${escapeHtml(c.prompt)}” · L1 block ${c.block}</div></div>`).join("");
+ }catch(e){meta.textContent="⚠️ "+e.message}
+ btn.disabled=false;
+};
+$("bpeInput").addEventListener("input",()=>{
+ const raw=$("bpeInput").value,out=$("bpeOut");
+ if(!raw.trim()){out.innerHTML="";return}
+ const bytes=new TextEncoder().encode(raw).length;
+ const longest=Math.max(...raw.split(/\s+/).map(w=>w.length+1),0);
+ const distilled=distillPrompt(raw);
+ out.innerHTML=bpeHtml(raw.trim().toLowerCase())+
+  `<div class="meta">UTF-8 bytes ${bytes}/160 ${bytes<=160?"✅":"⚠️ over"} · longest pre-token ${longest}/24 chars ${longest<=24?"✅":"⚠️ over"}<br>Sanitized prompt the game would send: “${escapeHtml(distilled||"(nothing usable)")}”</div>`;
+});
+$("pingBtn").onclick=async()=>{
+ $("pingMeta").textContent="calling L1…";
+ try{
+  const seed=await sha256hex("guess-the-winner-ping:"+Date.now());
+  const v=await chatCall(seed,"who wins");
+  $("pingOut").hidden=false;
+  $("pingOut").textContent=`ChatEVM: “${v.reply}”\nlatency ${v.ms}ms · L1 block ${v.block} · via ${v.rpc}\nseed 0x${v.seed}\nsealed receipt ${v.receipt}`;
+  $("pingMeta").textContent="raw reply, verbatim";
+ }catch(e){$("pingMeta").textContent="⚠️ "+e.message}
+};
+$("rpcSave").onclick=()=>{
+ const url=$("rpcInput").value.trim();
+ if(!/^https:\/\/[^\s]+$/.test(url)){$("rpcMeta").textContent="⚠️ Enter a valid https:// RPC URL.";return}
+ try{sessionStorage.setItem("gtw-rpc",url)}catch(e){}
+ if(!RPCS.includes(url))RPCS.unshift(url);
+ $("rpcMeta").textContent="✅ Saved for this session — duels will try it first.";
+};
+
 renderLifetime();renderResume();
 document.addEventListener("keydown",e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return;

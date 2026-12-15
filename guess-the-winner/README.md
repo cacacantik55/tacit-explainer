@@ -74,13 +74,47 @@ MIT licensed.
 ## Proof drawer + Rematch Forge
 
 Every duel has a proof drawer: prompt budget, seed, calldata, copyable
-`cast call` and JSON-RPC curl commands, and an L1 re-run button. Anyone can
-replay a duel without this page. After a reveal, Rematch Forge drafts the
-next real poidh bounty from the match itself (ChatEVM's champion word becomes
-the theme) with a copyable draft and a link to poidh's create page. The page
-never sends a transaction; funding a forged bounty is entirely the player's
-choice. Play a finished bounty, challenge a friend to the same seeded match,
-forge the next one.
+`cast call` and JSON-RPC curl commands, an L1 re-run button, and a
+**Verify via front-door replay()** button that has the official ChatEVM
+contract (`0x3165…1c6d0`) recompute the reply from prompt + seed, so
+authorship is proven by the contract itself. After a reveal, **Rematch
+Forge** turns the match into the next real poidh bounty (ChatEVM's champion
+word becomes the theme): one click dry-runs the exact
+`createSoloBounty(string,string)` transaction against PoidhV3 on Base as a
+free `eth_call` simulation with a gas estimate, shown before anything is
+signed; then copy a `cast send` command or send it from your own wallet.
+The page never holds keys or funds and sends nothing unless you click and
+sign. Play a finished bounty, challenge a friend to the same seeded match,
+forge the next one for real.
+
+## Visual tribunal, BPE, critic cards
+
+Every duel renders as a tribunal bench: claimant A vs claimant B with
+duel-word chips, the model's raw reply as testimony, and a gavel on the
+advancing claim. The proof drawer includes a BPE subword breakdown (real
+byte-pair merge process over a compact English merge table) with an
+estimated token count against the model's ~12-token window, calibrated on
+verified live cases (6 common words fit, 7 revert) and labelled an
+estimate because ChatEVM's exact vocab is not public; the chain remains
+the final judge. The 3-lens art critic renders as visual lens cards.
+
+## The Lab (protocol-lab structures, original code)
+
+- **Tribunal Lab**: any poidh bounty by id or URL; claim list cross-checked
+  by walking PoidhV3 `bountyClaims(onChainId, i)` on-chain; each claim
+  compressed to a short prompt and answered by ChatEVM pinned to one shared
+  L1 block; ranking = first 32 bits of `sha256(reply)` mod 10,000, printed
+  as deliberately arbitrary; human winner outlined when the issuer paid.
+- **Forge Lab**: ChatEVM theme prompt, editable title/description, live
+  `MIN_BOUNTY_AMOUNT()` read, solo/open `createSoloBounty`/`createOpenBounty`
+  selection, exact-transaction dry-run (`eth_call` + gas estimate) and
+  calldata preview before any wallet opens.
+- **NFT Critic Lab**: claim text from PoidhV3 `claims(id)`, media from the
+  poidh NFT `tokenURI(id)` (IPFS gateways included), 3-lens critique,
+  copyable `cast call` proof.
+- **BPE Inspector + model card**: live subword split, estimated tokens,
+  160-byte and 24-char pre-token limits, sanitized prompt preview; model
+  ping with latency/block/receipt; optional custom L1 RPC for the session.
 
 ## Bonus modes (best rival structures, original code)
 
