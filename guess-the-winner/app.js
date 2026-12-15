@@ -416,7 +416,9 @@ function goHome(){
  updateScore();renderLifetime();renderResume();
  document.querySelectorAll("main details,details.panel").forEach(d=>{d.open=false});
  try{history.replaceState(null,"",location.pathname)}catch(e){}
- window.scrollTo({top:0,behavior:reducedMotion()?"auto":"smooth"});
+ const setup=$("setup"),r=setup?setup.getBoundingClientRect():null;
+ // Land on the game setup (home), not the very top of the hero.
+ if(r&&(r.top<-40||r.top>innerHeight*.55))setup.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});
  const tour=$("tour");if(tour)setTimeout(()=>tour.focus({preventScroll:true}),reducedMotion()?0:350);
 }
 function bindHomeButtons(root=document){
@@ -427,6 +429,9 @@ function bindHomeButtons(root=document){
  });
 }
 bindHomeButtons();
+// Floating Back home only appears once the game setup is off-screen,
+// so it never covers content while already home.
+(()=>{const fab=$("homeFab"),setup=$("setup");if(!fab||!setup||!("IntersectionObserver" in window))return;fab.hidden=true;new IntersectionObserver(es=>{fab.hidden=es.some(e=>e.isIntersecting)},{rootMargin:"-40px 0px"}).observe(setup)})();
 async function startGame(list,total,label,seedCards,opts={}){
  roundToken++;
  $("next").onclick=()=>nextRound();

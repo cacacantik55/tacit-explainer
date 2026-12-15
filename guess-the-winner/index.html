@@ -216,19 +216,19 @@ details.lab[open]>summary::after{content:"\2212"}
  .score b{font-size:26px}
 }
 
-.creditbar{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
-.creditbar::-webkit-scrollbar{display:none}
-.creditbar a{flex:0 0 auto}
+.creditbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;overflow:visible}
+.creditbar a{justify-content:center;text-align:center;padding:6px 8px;font-size:12px;line-height:1.25;min-height:38px}
+@media(max-width:640px){.creditbar{grid-template-columns:1fr 1fr}.creditbar a{font-size:12px}}
+.home-fab[hidden]{display:none!important}
 @media(max-width:640px){.badge{font-size:12px;padding:5px 10px}.season{margin-top:10px;padding:5px 11px;font-size:12px}h1{margin:10px 0 8px}}
 </style></head><body><a class="skip" href="#main">Skip to game</a><button id="homeFab" class="home-fab" type="button" aria-label="Back to home">⌂ Back home</button><canvas id="snow" aria-hidden="true"></canvas><div class="wrap"><main id="main" tabindex="-1">
 <section class="hero">
 <header><div class="logo">🏆 Guess the <span>Winner</span></div><div class="badge" id="fieldBadge">Built for poidh bounty #1601 · ChatEVM × poidh</div></header>
 <nav class="creditbar" aria-label="Source and credits">
-<a href="https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner" target="_blank" rel="noopener noreferrer">⌨️ GitHub source ↗</a>
+<a href="https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner" target="_blank" rel="noopener noreferrer">GitHub source ↗</a>
 <a href="https://chatevm.abxfs.app" target="_blank" rel="noopener noreferrer">Credit: ChatEVM by RyleyOh ↗</a>
 <a href="https://poidh.xyz" target="_blank" rel="noopener noreferrer">Credit: poidh ↗</a>
-<a href="https://poidh.xyz/base/bounty/1601" target="_blank" rel="noopener noreferrer">poidh bounty #1601 ↗</a>
-<a href="/og.png?v=1601-audit" target="_blank" rel="noopener noreferrer">Custom OG image #1601 ↗</a>
+<a href="/og.png?v=1601-audit" target="_blank" rel="noopener noreferrer">Custom OG #1601 ↗</a>
 </nav>
 <div class="season">🎄 Christmas edition · poidh bounty #1601</div>
 <h1>Guess the Winner.<br>You vs <em>ChatEVM</em> vs the Issuer</h1>
@@ -377,4 +377,4 @@ details.lab[open]>summary::after{content:"\2212"}
 </section>
 </main><footer><b>Credits and source:</b> <a href="https://chatevm.abxfs.app" target="_blank" rel="noopener noreferrer">ChatEVM by RyleyOh</a> — a chat model inside the EVM · <a href="https://poidh.xyz" target="_blank" rel="noopener noreferrer">poidh</a> — pics or it didn't happen · <a href="https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner" target="_blank" rel="noopener noreferrer">open-source code on GitHub</a> · <a href="/og.png?v=1601-audit" target="_blank" rel="noopener noreferrer">custom OG image for bounty #1601</a> · Built for <a href="https://poidh.xyz/base/bounty/1601" target="_blank" rel="noopener noreferrer">poidh bounty #1601</a>. Fully client-side and permissionless: no backend or API keys, and no wallet or fees to play. Optional Forge posting uses your own wallet and prize. Installable as a PWA; the app shell is cached for repeat visits while live bounty and L1 data always come from the network. It depends on public Ethereum RPCs, poidh public data and static hosting staying available.</footer>
 </div>
-<script src="/app.js?v=19"></script><script src="/lab.js?v=19"></script><script src="/enhance.js?v=19"></script><script src="/judged.js?v=19"></script></body></html>
+<script src="/app.js?v=20"></script><script src="/lab.js?v=20"></script><script src="/enhance.js?v=20"></script><script src="/judged.js?v=20"></script></body></html>

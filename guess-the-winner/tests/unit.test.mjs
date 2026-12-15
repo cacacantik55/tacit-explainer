@@ -181,7 +181,7 @@ test("audit regressions: races, forge guards, SW and CSV",()=>{
  assert.match(lab,/walkCap=Math\.min\(112/);
  assert.match(judged,/\[=\+\\-@\\t\\r\]/);
  assert.doesNotMatch(judged,/window\.__judgedArena/);
- assert.match(sw,/guess-the-winner-v19/);
+ assert.match(sw,/guess-the-winner-v20/);
  assert.match(sw,/k\.startsWith\("guess-the-winner-"\)/);
 });
 
