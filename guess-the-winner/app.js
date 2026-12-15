@@ -404,10 +404,17 @@ function scrollGameIfNeeded(){
  if(r.top<0||r.top>innerHeight*.65)g.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});
 }
 function revealEl(el){let d=el&&el.closest?el.closest("details"):null;while(d){d.open=true;d=d.parentElement?d.parentElement.closest("details"):null}return el}
-function goHome(){
+function goHome(ev){
  // Universal exit for every flow: game, Lab, dare, manga, forge and
  // challenge links. An unfinished match is autosaved first so Resume
  // still works; drafts in the Lab are intentionally left untouched.
+ // Back home must never animate a long scroll back up the page: a Lab
+ // panel button closes the panels and stays anchored where the player
+ // already is; the floating/game button jumps instantly to the setup.
+ const btn=ev&&ev.currentTarget?ev.currentTarget:null;
+ const anchor=btn&&btn.closest?btn.closest("details.panel,section,.support-head"):null;
+ const inHero=anchor&&anchor.classList&&anchor.classList.contains("hero");
+ const anchorTop=anchor&&!inHero?anchor.getBoundingClientRect().top:null;
  roundToken++;
  if(game&&game.played<game.total)saveMatch();
  game=null;
@@ -416,10 +423,17 @@ function goHome(){
  updateScore();renderLifetime();renderResume();
  document.querySelectorAll("main details,details.panel").forEach(d=>{d.open=false});
  try{history.replaceState(null,"",location.pathname)}catch(e){}
- const setup=$("setup"),r=setup?setup.getBoundingClientRect():null;
- // Land on the game setup (home), not the very top of the hero.
- if(r&&(r.top<-40||r.top>innerHeight*.55))setup.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});
- const tour=$("tour");if(tour)setTimeout(()=>tour.focus({preventScroll:true}),reducedMotion()?0:350);
+ if(anchor&&anchorTop!==null){
+  // Stay in place: keep the panel the player tapped at the same spot
+  // in the viewport after everything collapses around it.
+  const delta=anchor.getBoundingClientRect().top-anchorTop;
+  if(Math.abs(delta)>1)window.scrollBy(0,delta);
+ }else{
+  const setup=$("setup"),r=setup?setup.getBoundingClientRect():null;
+  // Instant jump to the game setup (home): no smooth scroll-up.
+  if(r&&(r.top<-40||r.top>innerHeight*.55))setup.scrollIntoView({behavior:"auto",block:"start"});
+ }
+ const tour=$("tour");if(tour&&(!anchor||inHero))setTimeout(()=>tour.focus({preventScroll:true}),0);
 }
 function bindHomeButtons(root=document){
  root.querySelectorAll("[data-home],#homeFab,#gameHome").forEach(btn=>{
