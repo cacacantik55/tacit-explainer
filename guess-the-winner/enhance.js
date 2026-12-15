@@ -16,6 +16,7 @@ function renderMangaRoster(){
 const oldMangaLoad=mangaLoadDefendants;
 mangaLoadDefendants=async function(){const r=await oldMangaLoad();renderMangaRoster();return r};
 $id("mangaLoad").onclick=mangaLoadDefendants;
+$id("mangaClaim").addEventListener("change",renderMangaRoster);
 document.querySelectorAll(".mangaPreset").forEach(b=>b.onclick=()=>{$id("mangaChain").value="base";$id("mangaId").value=b.dataset.preset;mangaInvalidate();mangaLoadDefendants()});
 function requirementRows(){
  if(!mangaData)return[];
@@ -24,7 +25,9 @@ function requirementRows(){
  return sec.split(/\n|•|;/).map(x=>cleanText(x).trim()).filter(x=>x.length>8).slice(0,10);
 }
 const mangaObserver=new MutationObserver(()=>{
- const out=$id("mangaOut");if(!out||!out.children.length||out.dataset.enhanced)return;out.dataset.enhanced="1";
+ const out=$id("mangaOut");if(!out)return;
+ if(!out.children.length){delete out.dataset.enhanced;return}
+ if(out.dataset.enhanced)return;out.dataset.enhanced="1";
  const req=requirementRows();
  const story=document.createElement("div");
  story.innerHTML=`<div class="storybar" aria-label="Courtroom story progress"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><p class="meta"><b>Courtroom story:</b> roster → unseal → TV evidence → ruling. Requirement map from the official brief:</p>${req.length?`<ul class="meta">${req.map(r=>`<li>${esc(r.slice(0,180))} — <b>${/github|repo/i.test(r)?"mapped to evidence panel":/og|image|photo|video/i.test(r)?"mapped to proof media":/chatevm|poidh|credit|link|website|app/i.test(r)?"mapped to links/credits":"manual/subjective, not auto-scored"}</b></li>`).join("")}</ul>`:'<p class="meta">No explicit requirement list parsed; evidence panel remains the audit.</p>'}`;
@@ -33,7 +36,7 @@ const mangaObserver=new MutationObserver(()=>{
 mangaObserver.observe($id("mangaOut"),{childList:true});
 $id("mangaAskBtn").onclick=async()=>{
  const q=$id("mangaAsk").value.trim()||"what is missing";$id("mangaAskBtn").disabled=true;
- try{const v=await askModel(q,"guess-the-winner-court-ask:"+Date.now());mangaTranscript.push({q,prompt:v.prompt,reply:v.reply,block:v.block,seed:v.seed});
+ try{const v=await askModel(q,"guess-the-winner-court-ask:"+Date.now());mangaTranscript.push({q,prompt:v.prompt,reply:v.reply,block:v.block,seed:v.seed});mangaTranscript=mangaTranscript.slice(-20);
   $id("mangaTranscript").innerHTML=mangaTranscript.map(x=>`<div class="verdict">You: ${esc(x.q)}\nCourt read: “${esc(x.prompt)}”\nChatEVM: “${esc(x.reply)}” · L1 block ${esc(x.block)} · seed 0x${esc(String(x.seed).slice(0,12))}…</div>`).join("");
  }catch(e){$id("mangaTranscript").innerHTML=`<div class="verdict">⚠️ ${esc(e.message)}</div>`}
  $id("mangaAskBtn").disabled=false;
@@ -45,22 +48,24 @@ $id("mangaCardBtn").onclick=()=>{
  x.fillStyle="#07120d";x.fillRect(0,0,1200,630);x.fillStyle="#e9c46a";x.font="bold 48px system-ui";x.fillText("MANGA COURT VERDICT",70,100);
  x.fillStyle="#fff8e7";x.font="bold 54px system-ui";{let _t=cleanText(c?.title||"Claim on trial");while(_t.length>10&&x.measureText(_t).width>1060)_t=_t.slice(0,-2);x.fillText(_t,70,210)}
  x.font="34px system-ui";x.fillStyle="#c3d4bf";x.fillText(`poidh ${mangaData?.chain||"base"} #${mangaData?.id||1601} · claim #${c?.claimId||"—"}`,70,300);
- x.fillText("Evidence fetched live · ChatEVM testimony on L1",70,380);x.fillText("Human voters decide the real winner.",70,450);
+ x.fillText("Evidence fetched live · ChatEVM testimony on L1",70,380);x.fillText("Winner selection follows the bounty type.",70,450);
  x.fillText("guess-the-winner-red.vercel.app",70,560);
  canvas.toBlob(async blob=>{const f=new File([blob],"manga-court-verdict.png",{type:"image/png"});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:"Manga Court verdict"});else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=f.name;a.click()}}catch(e){}},"image/png");
 };
 // Deep link #court=chain/bounty/claim
 async function courtFromLink(){const m=location.hash.match(/^#court=(base|arbitrum|mainnet)\/(\d+)\/(\d+)$/);if(!m)return;
  $id("mangaChain").value=m[1];$id("mangaId").value=m[2];await mangaLoadDefendants();
- const i=mangaData?.d.claims.findIndex(c=>String(c.claimId)===m[3]);if(i>=0){$id("mangaClaim").value=i;renderMangaRoster();document.getElementById("mangaOut").scrollIntoView();$id("mangaTry").click()}
+ const i=mangaData?.d.claims.findIndex(c=>String(c.claimId)===m[3]);if(i>=0){$id("mangaClaim").value=i;renderMangaRoster();document.getElementById("mangaLab").scrollIntoView();$id("mangaMeta").textContent="Deep link loaded the defendant. Tap Unseal / try claim to verify evidence links."}
 }
 courtFromLink();window.addEventListener("hashchange",courtFromLink);
 // Dare board filter
-$id("dareBoardFilter")?.addEventListener("change",e=>{
+window.applyDareBoardFilter=()=>{
+ const filter=$id("dareBoardFilter");if(!filter)return;
  const cards=[...document.querySelectorAll(".dare-board-card")];
- cards.forEach(c=>{c.hidden=e.target.value==="genuine"&&c.dataset.genuine!=="1"});
- if(e.target.value==="open")cards.sort((a,b)=>(a.dataset.state==="open"?0:1)-(b.dataset.state==="open"?0:1)).forEach(c=>c.parentNode.appendChild(c));
-});
+ cards.forEach(c=>{c.hidden=filter.value==="genuine"&&c.dataset.genuine!=="1"});
+ if(filter.value==="open")cards.sort((a,b)=>(a.dataset.state==="open"?0:1)-(b.dataset.state==="open"?0:1)).forEach(c=>c.parentNode.appendChild(c));
+};
+$id("dareBoardFilter")?.addEventListener("change",window.applyDareBoardFilter);
 // Forge multi-chain + replay seed. Existing dry-run remains the safety gate.
 let returnedForgeSeed="";
 function forgeChain(){return $id("forgeLabChain")?.value||"base"}
@@ -76,13 +81,13 @@ $id("forgeReplay").onclick=async()=>{const seed=$id("forgeSeed").value.trim();if
 $id("forgeUseSeed").onclick=()=>{$id("forgeSeed").value=returnedForgeSeed;$id("forgeLabReply").textContent="Returned seed saved in the replay field."};
 $id("forgeLabChain")?.addEventListener("change",updateForgePreview);
 // NFT custom lens + media note, appended after standard critic.
-const customBtn=document.createElement("button");customBtn.className="ghost";customBtn.textContent="Run custom lens";
+const customBtn=document.createElement("button");customBtn.type="button";customBtn.className="ghost";customBtn.textContent="Run custom lens";
 $id("nftPrompt").parentNode.appendChild(customBtn);
 customBtn.onclick=async()=>{
  const prompt=$id("nftPrompt").value.trim();if(!prompt){$id("nftMeta").textContent="Type a custom lens prompt first.";return}
  customBtn.disabled=true;
  try{const seed=/^0x[0-9a-f]{64}$/i.test($id("nftSeed").value.trim())?$id("nftSeed").value.trim().slice(2):await sha256hex("guess-custom-lens:"+prompt+":"+$id("nftId").value);
-  const v=await chatCall(seed,distillPrompt(prompt)||prompt);
+  const distilled=distillPrompt(prompt);if(!distilled)throw new Error("Custom lens needs at least one short English word.");const v=await chatCall(seed,distilled);
   $id("nftOut").insertAdjacentHTML("beforeend",`<div class="lens"><div class="who">🧪 Custom lens</div><div class="say">“${esc(v.reply)}”</div><div class="meta">asked “${esc(v.prompt)}” · L1 block ${esc(v.block)} · seed 0x${esc(v.seed.slice(0,12))}… · receipt ${esc(v.receipt)}</div></div>`);
  }catch(e){$id("nftMeta").textContent="⚠️ "+e.message}
  customBtn.disabled=false;
@@ -98,11 +103,9 @@ async function readExchange(id){
  const strAt=o=>{const len=parseInt(hex.slice(o,o+64),16);return Number.isFinite(len)&&o+64+len*2<=hex.length?hexToText(hex.slice(o+64,o+64+len*2)):""};
  return{read:strAt(off(0)),reply:strAt(off(1)),rpc:out.rpc};
 }
-$id("seanceLookup").onclick=async()=>{const id=Number($id("seanceId").value);if(!Number.isInteger(id)||id<0)return;
- try{const x=await readExchange(id);$id("seanceOut").hidden=false;$id("seanceOut").textContent=`🕯️ ChatEVM #${id}\nHuman: “${x.read}”\nChatEVM: “${x.reply}”`;$id("seanceMeta").textContent="via "+x.rpc}catch(e){$id("seanceMeta").textContent="⚠️ "+e.message}};
+$id("seanceLookup").onclick=async()=>{const id=Number($id("seanceId").value);if(!Number.isInteger(id)||id<0||id>1000000){$id("seanceMeta").textContent="Enter an exchange ID from 0 to 1,000,000.";return}
+ const btn=$id("seanceLookup");btn.disabled=true;
+ try{const x=await readExchange(id);$id("seanceOut").hidden=false;$id("seanceOut").textContent=`🕯️ ChatEVM #${id}\nHuman: “${x.read}”\nChatEVM: “${x.reply}”`;$id("seanceMeta").textContent="via "+redactRpc(x.rpc)}catch(e){$id("seanceMeta").textContent="⚠️ "+e.message}
+ btn.disabled=false};
 (async()=>{try{const out=await rpcCall(MINTER,"0x18160ddd");$id("seanceTotal").textContent="total minted live: "+Number(BigInt(out.result)).toLocaleString()}catch(e){}})();
-// Tribunal cancel: stop future batches by disabling via sequence guard in UI.
-let tribunalCancelled=false;
-$id("tribBtn").addEventListener("click",()=>{tribunalCancelled=false;$id("tribCancel").hidden=false});
-$id("tribCancel").onclick=()=>{tribunalCancelled=true;$id("tribCancel").hidden=true;$id("tribMeta").textContent="Tribunal cancellation requested — current L1 batch may finish, no final verdict will be treated as complete."};
 })();

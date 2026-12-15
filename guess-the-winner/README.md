@@ -85,7 +85,7 @@ Every duel has a proof drawer: prompt budget, seed, calldata, copyable
 contract (`0x3165…1c6d0`) recompute the reply from prompt + seed, so
 authorship is proven by the contract itself. After a reveal, **Rematch
 Forge** turns the match into the next real poidh bounty (ChatEVM's champion
-word becomes the theme): one click dry-runs the exact
+word becomes the theme): one click dry-runs a simulated
 `createSoloBounty(string,string)` transaction against PoidhV3 on Base as a
 free `eth_call` simulation with a gas estimate, shown before anything is
 signed; then copy a `cast send` command or send it from your own wallet.
@@ -113,7 +113,7 @@ the final judge. The 3-lens art critic renders as visual lens cards.
   as deliberately arbitrary; human winner outlined when the issuer paid.
 - **Forge Lab**: ChatEVM theme prompt, editable title/description, live
   `MIN_BOUNTY_AMOUNT()` read, solo/open `createSoloBounty`/`createOpenBounty`
-  selection, exact-transaction dry-run (`eth_call` + gas estimate) and
+  selection, simulated-transaction dry-run (`eth_call` + gas estimate) and
   calldata preview before any wallet opens.
 - **NFT Critic Lab**: claim text from PoidhV3 `claims(id)`, media from the
   poidh NFT `tokenURI(id)` (IPFS gateways included), 3-lens critique,
@@ -183,7 +183,7 @@ scratch in this codebase (no rival text/code/images copied):
 - **Post it for real**: the Forge Lab draft is filled with the exact
   title, proof mode and a machine-readable `[guess-dare v1 prompt=0x…
   seed=0x…]` tag. Preview shows title, description and calldata; the
-  exact transaction auto dry-runs against the selected chain (state-override `eth_call`)
+  simulated transaction auto dry-runs against the selected chain (state-override `eth_call`)
   before anything is signed. Post from your own wallet (EIP-6963
   discovery, Base switch, receipt waited, live bounty link from the
   `BountyCreated` log) or with no wallet here via poidh.xyz's

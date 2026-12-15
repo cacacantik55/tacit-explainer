@@ -21,6 +21,7 @@ function decodeClaim(result){
 }
 const strictId=v=>/^\d+$/.test(String(v).trim())?parseInt(String(v).trim(),10):NaN;
 let tribunalCancelled=false;
+$("tribCancel").onclick=()=>{tribunalCancelled=true;$("tribCancel").hidden=true;$("tribMeta").textContent="Tribunal cancellation requested — current L1 batch may finish, no final verdict will be treated as complete."};
 $("tribBtn").onclick=async()=>{tribunalCancelled=false;const _tc=$("tribCancel");if(_tc)_tc.hidden=false;
  const btn=$("tribBtn"),out=$("tribOut"),meta=$("tribMeta");
  const raw=$("tribId").value.trim();
@@ -40,7 +41,7 @@ $("tribBtn").onclick=async()=>{tribunalCancelled=false;const _tc=$("tribCancel")
    // for a minute when an RPC was slow. First revert ends the walk.
    onchainCount=0;
    const cap=d.claims.length+2;let done=false,walkIncomplete=false;
-   for(let i=0;i<cap&&!done;i+=6){
+   for(let i=0;i<cap&&!done;i+=6){if(tribunalCancelled)throw new Error("Tribunal cancelled — no verdict was produced.");
     const idx=Array.from({length:Math.min(6,cap-i)},(_,j)=>i+j);
     const settled=await Promise.allSettled(idx.map(j=>chainRpc(chain,"eth_call",[{to:chainCore(chain),data:"0x34414835"+abiWord(d.onChainId)+abiWord(j)},"latest"])));
     for(const x of settled){
@@ -52,7 +53,7 @@ $("tribBtn").onclick=async()=>{tribunalCancelled=false;const _tc=$("tribCancel")
    if(walkIncomplete)onchainCount="≥"+onchainCount+" (walk interrupted by RPC error)";
   }
   let claims=d.claims.slice(0,100);const claimsCapped=d.claims.length>claims.length;
-  meta.textContent=`${d._staleAt?"⚠️ poidh fetch failed, showing last good copy from "+new Date(d._staleAt).toLocaleTimeString()+" · ":""}${d.claims.length} claims loaded (all judged, bounded concurrency) · contract bountyClaims walk found ${onchainCount===null?"not checked on this chain":(typeof onchainCount==="number"&&onchainCount>=d.claims.length+2?"≥":"")+onchainCount} · pinning one L1 block…`;
+  meta.textContent=`${d._staleAt?"⚠️ poidh fetch failed, showing last good copy from "+new Date(d._staleAt).toLocaleTimeString()+" · ":""}${d.claims.length} claims loaded (${claimsCapped?"first 100 judged for safety":"all judged"}, bounded concurrency) · contract bountyClaims walk found ${onchainCount===null?"not checked on this chain":(typeof onchainCount==="number"&&onchainCount>=d.claims.length+2?"≥":"")+onchainCount} · pinning one L1 block…`;
   const pinned=await fetchBlockInfo();
   const judged=[];let failed=0;
   for(let i=0;i<claims.length;i+=6){if(tribunalCancelled)throw new Error("Tribunal cancelled — no verdict was produced.");
@@ -86,7 +87,7 @@ $("tribBtn").onclick=async()=>{tribunalCancelled=false;const _tc=$("tribCancel")
 function forgeLabTx(){
  const title=$("forgeLabTitle").value.trim(),desc=$("forgeLabDesc").value.trim();
  const wei=parseEthWei($("forgeLabAmt").value);
- if(!title||!desc||wei===null||wei<1000000000000000n)return null;
+ if(!title||title.length>200||!desc||desc.length>5000||wei===null||wei<1000000000000000n||wei>1000000000000000000n)return null;
  const kind=$("forgeLabKind").value;
  return{title,desc,wei,kind,chain:document.getElementById("forgeLabChain")?.value||"base",data:abiEncodeStringPair(kind==="open"?"0x8c1d93c5":"0xd4ea4227",title,desc)};
 }
@@ -114,7 +115,7 @@ window.addEventListener("eip6963:announceProvider",ev=>{
 try{window.dispatchEvent(new Event("eip6963:requestProvider"))}catch(e){}
 const pickWalletProvider=()=>(discoveredWallets[0]&&discoveredWallets[0].provider)||window.ethereum||null;
 function forgeSignUrl(tx){
- const q=new URLSearchParams({action:"create_bounty",chain:tx.chain,type:tx.kind,title:tx.title,description:tx.desc,amountEth:$("forgeLabAmt").value.trim()});
+ const q=new URLSearchParams({action:"create_bounty",chain:tx.chain,type:tx.kind,title:tx.title,description:tx.desc,amountEth:formatWeiEth(tx.wei)});
  return "https://poidh.xyz/tx?"+q.toString();
 }
 async function simulateForgeTx(tx){
@@ -133,15 +134,15 @@ function updateForgePreview(){
  if(!tx){
   forgeSimSeq++;clearTimeout(forgeSimTimer);
   $("forgePvTitle").textContent="";$("forgePvDesc").textContent="";$("forgePvTx").textContent="";
-  st.textContent="Preview appears here before anything is signed. Fill the draft (prize at least 0.001 ETH) and the exact transaction auto dry-runs against the selected chain.";
-  $("forgeAmtHint").textContent="Fill title, description and a prize of at least 0.001 ETH (poidh's minimum).";
+  st.textContent="Preview appears here before anything is signed. Fill title (max 200 chars), description (max 5,000 chars) and prize 0.001–1 ETH; the simulated transaction auto dry-runs against the selected chain.";
+  $("forgeAmtHint").textContent="Fill title (max 200 chars), description (max 5,000 chars) and a prize of 0.001–1 ETH.";
   if(sign){sign.removeAttribute("href");sign.setAttribute("aria-disabled","true");sign.tabIndex=-1}
   return;
  }
  $("forgeAmtHint").textContent="poidh's minimum is 0.001 ETH. Open: anyone can add to the reward and chip-ins vote. Solo: only you fund it, you pick the winner.";
  $("forgePvTitle").textContent=tx.title;
  $("forgePvDesc").textContent=tx.desc;
- $("forgePvTx").textContent=`${tx.kind==="open"?"createOpenBounty":"createSoloBounty"}(title, description) on ${chainCore(tx.chain)} (${chainInfo(tx.chain).name}), value ${$("forgeLabAmt").value.trim()} ETH, ${(tx.data.length-2)/2} bytes of calldata.`;
+ $("forgePvTx").textContent=`${tx.kind==="open"?"createOpenBounty":"createSoloBounty"}(title, description) on ${chainCore(tx.chain)} (${chainInfo(tx.chain).name}), value ${formatWeiEth(tx.wei)} ETH, ${(tx.data.length-2)/2} bytes of calldata.`;
  if(sign){sign.href=forgeSignUrl(tx);sign.removeAttribute("aria-disabled");sign.tabIndex=0}
  const seq=++forgeSimSeq;
  st.textContent=`Checking the transaction against ${chainInfo(tx.chain).name}…`;
@@ -152,7 +153,7 @@ function updateForgePreview(){
    const minWei=BigInt(min.result);
    const sim=await simulateForgeTx(tx);
    if(seq!==forgeSimSeq)return;
-   st.innerHTML=`✅ Dry run on ${chainInfo(tx.chain).name} just now via ${escapeHtml(sim.rpc)}: simulation passed${sim.gas?` (about ${Math.round(sim.gas/1000)}k gas)`:""} (on-chain minimum ${Number(minWei)/1e18} ETH). Nothing was sent.<br>calldata <code>${tx.data.slice(0,74)}…</code>`;
+   st.innerHTML=`✅ Dry run on ${chainInfo(tx.chain).name} just now via ${escapeHtml(redactRpc(sim.rpc))}: simulation passed${sim.gas?` (about ${Math.round(sim.gas/1000)}k gas)`:""} (on-chain minimum ${Number(minWei)/1e18} ETH). Nothing was sent.<br>calldata <code>${tx.data.slice(0,74)}…</code>`;
   }catch(e){
    if(seq!==forgeSimSeq)return;
    st.textContent=`⚠️ Dry run on ${chainInfo(tx.chain).name} failed: `+e.message+" (below the 0.001 ETH minimum this is expected — raise the prize and retry.)";
@@ -165,22 +166,25 @@ function updateForgePreview(){
 });
 $("forgeLabDry").onclick=updateForgePreview;
 $("forgeLabCast").onclick=async()=>{
- const tx=forgeLabTx();if(!tx){$("forgeLabStatus").textContent="⚠️ Fill the draft first.";return}
- const cmd=`cast send ${chainCore(tx.chain)} ${tx.data} --value ${$("forgeLabAmt").value.trim()}ether --rpc-url ${chainInfo(tx.chain).rpc}`;
- try{await navigator.clipboard.writeText(cmd);$("forgeLabStatus").textContent="✅ cast send copied — it sends only when you run it with your own key."}
+ const tx=forgeLabTx();if(!tx){$("forgeLabStatus").textContent="⚠️ Fill the draft first (title max 200, description max 5,000, prize 0.001–1 ETH).";return}
+ if(tx.wei>10000000000000000n&&!confirm(`Prize is ${formatWeiEth(tx.wei)} ETH, above 0.01 ETH. Continue only if intentional.`)){$("forgeLabStatus").textContent="Cancelled. Nothing copied or sent.";return}
+ const cmd=`cast send ${chainCore(tx.chain)} ${tx.data} --value ${formatWeiEth(tx.wei)}ether --rpc-url ${chainInfo(tx.chain).rpc}`;
+ try{await navigator.clipboard.writeText(cmd);$("forgeLabStatus").textContent=`✅ cast send copied. Decoded summary: ${chainInfo(tx.chain).name} · PoidhV3 ${chainCore(tx.chain)} · ${tx.kind==="open"?"createOpenBounty":"createSoloBounty"} · ${formatWeiEth(tx.wei)} ETH prize. It sends only when you run it with your own key.`}
  catch(e){prompt("Copy this cast send command:",cmd)}
 };
 async function waitBaseReceipt(hash,chain="base"){
  for(let i=0;i<90;i++){
-  try{const r=await chainRpc(chain,"eth_getTransactionReceipt",[hash]);if(r.result)return r.result}catch(e){}
+  try{const r=await chainRpc(chain,"eth_getTransactionReceipt",[hash]);
+   if(r.result&&typeof r.result==="object")return{receipt:r.result,timeout:false}}catch(e){}
   await new Promise(r=>setTimeout(r,2000));
  }
- return null;
+ return{receipt:null,timeout:true};
 }
 function bountyIdFromReceipt(receipt,chain="base"){
  for(const l of(receipt&&receipt.logs)||[]){
   if(l.address&&l.address.toLowerCase()===chainCore(chain).toLowerCase()&&l.topics&&l.topics[0]===BOUNTY_CREATED_TOPIC)
-   return Number(BigInt(l.topics[1]));
+   if(!/^0x[0-9a-f]{64}$/i.test(String(l.topics[1]||"")))return null;
+   const id=Number(BigInt(l.topics[1]));return Number.isSafeInteger(id)&&id>=0?id:null;
  }
  return null;
 }
@@ -188,7 +192,7 @@ async function sendForgeWithWallet(tx,st){
  const provider=pickWalletProvider();
  if(!provider){st.textContent="⚠️ No browser wallet found on this device — use “Review and post on poidh.xyz” instead, it needs no wallet here.";return null}
  if(discoveredWallets.length>1){
-  const names=discoveredWallets.map((w,i)=>(i+1)+". "+((w.info&&w.info.name)||"wallet")).join("\n");
+  const names=discoveredWallets.map((w,i)=>(i+1)+". "+String((w.info&&w.info.name)||"wallet").replace(/[\r\n]+/g," ").slice(0,60)+" ("+String((w.info&&w.info.rdns)||"unknown").replace(/[\r\n]+/g," ").slice(0,80)+")").join("\n");
   const pick=prompt("More than one wallet found. Type the number to use:\n"+names,"1");
   const chosen=discoveredWallets[(parseInt(pick,10)||1)-1];
   if(!chosen){st.textContent="Wallet choice cancelled. Nothing was sent.";return null}
@@ -197,7 +201,7 @@ async function sendForgeWithWallet(tx,st){
  return sendForgeWithProvider(provider,tx,st);
 }
 async function sendForgeWithProvider(provider,tx,st){
- const info=chainInfo(tx.chain);st.textContent="Asking your wallet to connect… check the preview there: "+info.name+", PoidhV3, "+$("forgeLabAmt").value.trim()+" ETH.";
+ const info=chainInfo(tx.chain);st.textContent="Asking your wallet to connect… check the preview there: "+info.name+", PoidhV3, "+formatWeiEth(tx.wei)+" ETH.";
  const accounts=await provider.request({method:"eth_requestAccounts"});if(!Array.isArray(accounts)||!/^0x[0-9a-f]{40}$/i.test(String(accounts[0]||"")))throw new Error("wallet returned no valid account — nothing was sent");
  const chainId=await provider.request({method:"eth_chainId"});
  if(chainId!==info.hex){
@@ -213,22 +217,34 @@ async function sendForgeWithProvider(provider,tx,st){
  const chainNow=await provider.request({method:"eth_chainId"});
  if(chainNow!==info.hex)throw new Error("wallet is not on "+info.name+" (chain "+chainNow+") — nothing was sent");
  const accountsNow=await provider.request({method:"eth_accounts"});if(!accountsNow[0]||accountsNow[0].toLowerCase()!==accounts[0].toLowerCase())throw new Error("wallet account changed — nothing was sent");
- st.textContent="Confirm the bounty in your wallet…";
+ await chainRpc(tx.chain,"eth_call",[{from:accounts[0],to:chainCore(tx.chain),data:tx.data,value:"0x"+tx.wei.toString(16)},"latest"]);
+ st.textContent="Simulation passed from your account. Confirm the bounty in your wallet: "+info.name+", PoidhV3, "+formatWeiEth(tx.wei)+" ETH.";
  const hash=await provider.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:chainCore(tx.chain),data:tx.data,value:"0x"+tx.wei.toString(16)}]});
  if(!/^0x[0-9a-f]{64}$/i.test(String(hash)))throw new Error("wallet returned an invalid transaction hash — check wallet activity before retrying");st.innerHTML=`Sent. Waiting for ${info.name} to include it: <a href="${info.explorer}/tx/${escapeHtml(hash)}" target="_blank" rel="noopener noreferrer">${escapeHtml(hash.slice(0,10))}…</a>`;
- const receipt=await waitBaseReceipt(hash,tx.chain);
- if(!receipt||receipt.status!=="0x1")throw new Error("the transaction did not go through on "+info.name);
+ const waited=await waitBaseReceipt(hash,tx.chain);
+ if(waited.timeout){const e=new Error("transaction sent but receipt not seen yet");e.txHash=hash;e.txState="pending";e.txChain=tx.chain;throw e}
+ const receipt=waited.receipt;
+ if(receipt.status!=="0x1"){const e=new Error("transaction reverted on "+info.name);e.txHash=hash;e.txState="reverted";e.txChain=tx.chain;throw e}
  return{hash,onchainId:bountyIdFromReceipt(receipt,tx.chain)};
 }
+let forgeLabBusy=false;
 $("forgeLabSign").addEventListener("click",e=>{
- if(!forgeLabTx()){e.preventDefault();$("forgeLabStatus").textContent="⚠️ Fill title, description and a prize of at least 0.001 ETH before posting."}
+ const tx=forgeLabTx();
+ if(!tx){e.preventDefault();$("forgeLabStatus").textContent="⚠️ Fill title (max 200), description (max 5,000) and a prize of 0.001–1 ETH before posting.";return}
+ if(forgeLabBusy){e.preventDefault();return}
+ if(tx.wei>10000000000000000n&&!confirm(`Prize is ${formatWeiEth(tx.wei)} ETH, above 0.01 ETH. Continue to poidh review only if intentional.`)){e.preventDefault();$("forgeLabStatus").textContent="Cancelled. Nothing was sent."}
 });
 $("forgeLabSend").onclick=async()=>{
+ if(forgeLabBusy)return;
  const tx=forgeLabTx(),st=$("forgeLabStatus");
- if(!tx){st.textContent="⚠️ Fill title, description and a prize of at least 0.001 ETH first.";return}
- const btn=$("forgeLabSend");btn.disabled=true;
+ if(!tx){st.textContent="⚠️ Fill title (max 200), description (max 5,000) and a prize of 0.001–1 ETH first.";return}
+ if(tx.wei>10000000000000000n&&!confirm(`Prize is ${formatWeiEth(tx.wei)} ETH, above 0.01 ETH. Continue only if intentional.`)){st.textContent="Cancelled. Nothing was sent.";return}
+ forgeLabBusy=true;
+ const forgeControls=["forgeLabTitle","forgeLabDesc","forgeLabAmt","forgeLabKind","forgeLabChain","forgeLabDry","forgeLabCast","forgeLabSend","forgeLabAsk","forgeLabPrompt"];
+ forgeControls.forEach(id=>{const el=$(id);if(el)el.disabled=true});
+ const sign=$("forgeLabSign");if(sign){sign.setAttribute("aria-disabled","true");sign.tabIndex=-1}
  try{
-  st.textContent="Dry-running the exact transaction before opening your wallet…";
+  st.textContent="Dry-running the simulated transaction before opening your wallet…";
   await simulateForgeTx(tx);
   const sent=await sendForgeWithWallet(tx,st);
   if(sent){
@@ -237,8 +253,16 @@ $("forgeLabSend").onclick=async()=>{
    if(typeof loadDareBoard==="function")loadDareBoard();
   }
  }catch(e){
-  st.textContent=e&&e.code===4001?"You cancelled in the wallet. Nothing was sent.":"⚠️ Not posted: "+(e.message||e);
- }finally{btn.disabled=false}
+  if(e&&e.txHash&&e.txState==="pending"){
+   st.innerHTML=`⚠️ Transaction sent but receipt not seen yet. Do not send again. Check <a href="${chainInfo(e.txChain).explorer}/tx/${escapeHtml(e.txHash)}" target="_blank" rel="noopener noreferrer">${escapeHtml(e.txHash.slice(0,10))}…</a> in the explorer.`;
+  }else if(e&&e.txHash&&e.txState==="reverted"){
+   st.innerHTML=`⚠️ Transaction reverted, so no bounty was created. Receipt: <a href="${chainInfo(e.txChain).explorer}/tx/${escapeHtml(e.txHash)}" target="_blank" rel="noopener noreferrer">${escapeHtml(e.txHash.slice(0,10))}…</a>`;
+  }else st.textContent=e&&e.code===4001?"You cancelled in the wallet. Nothing was sent.":"⚠️ Not posted: "+(e.message||e);
+ }finally{
+  forgeLabBusy=false;
+  forgeControls.forEach(id=>{const el=$(id);if(el)el.disabled=false});
+  const txNow=forgeLabTx();if(sign&&txNow){sign.href=forgeSignUrl(txNow);sign.removeAttribute("aria-disabled");sign.tabIndex=0}
+ }
 };
 updateForgePreview();
 $("nftBtn").onclick=async()=>{
@@ -263,14 +287,14 @@ $("nftBtn").onclick=async()=>{
     else{try{const r=await fetchTimeout(uri,{},8000);if(!r.ok)throw new Error("metadata HTTP "+r.status);
      const ct=r.headers.get("content-type")||"";
      if(ct.startsWith("image/"))media=uri;
-     else{const txt=await r.text();if(txt.length>1048576)throw new Error("metadata too large");const j=JSON.parse(txt);let m=j.animation_url||j.image||j.image_url||"";if(m&&!/^(https?:|ipfs:|ar:|data:image\/|data:video\/)/i.test(m)){try{m=new URL(m,uri).href}catch(e){m=""}}media=ipfsToHttp(m)||(/^(https:\/\/|data:(image|video)\/)/i.test(m)?m:"")}
+     else{const txt=await readTextCapped(r,1048576);const j=JSON.parse(txt);let m=j.animation_url||j.image||j.image_url||"";if(m&&!/^(https?:|ipfs:|ar:|data:image\/|data:video\/)/i.test(m)){try{m=new URL(m,uri).href}catch(e){m=""}}media=ipfsToHttp(m)||(/^(data:video\/(mp4|webm|ogg);base64,[a-z0-9+/=\s]+)$/i.test(m)&&m.length<=2097152?m:"")}
     }catch(e){media=""}}
    }
   }catch(e){}
   meta.textContent=`On-chain claim token #${claim.id} · belongs to on-chain bounty #${claim.bountyId} · issuer ${claim.issuer}${claim.accepted?" · accepted 🏆":""}`;
   out.innerHTML=`<div class="ttl" style="font-weight:800">${escapeHtml(cleanText(claim.name).slice(0,90)||"Claim #"+id)}</div>
   <p class="meta">${escapeHtml(cleanText(claim.description).slice(0,300))}</p>
-  ${media?(/\.(mp4|webm|mov)(\?|$)/i.test(media)?`<video class="nftmedia" src="${escapeHtml(media)}" controls playsinline preload="metadata"></video>`:`<img class="nftmedia js-gateway-img" src="${escapeHtml(media)}" alt="Claim proof media for token ${id}" referrerpolicy="no-referrer" class="nftmedia js-remove-on-error">`):'<p class="meta">🖼️ media could not be resolved from tokenURI</p>'}
+  ${media?(/\.(mp4|webm|mov)(\?|$)/i.test(media)?`<video class="nftmedia" src="${escapeHtml(media)}" controls playsinline preload="metadata"></video>`:`<img class="nftmedia js-gateway-img js-remove-on-error" src="${escapeHtml(media)}" alt="Claim proof media for token ${id}" referrerpolicy="no-referrer">`):'<p class="meta">🖼️ media could not be resolved from tokenURI</p>'}
   <div class="lenses" id="nftLenses"><p class="meta">🎨 Critic calling L1 through 3 lenses…</p></div>
   <p class="meta">Proof: <button type="button" class="ghost" style="padding:4px 12px" id="nftProof">Copy cast call</button> <span id="nftProofMeta"></span></p>`;
   $("nftProof").onclick=async()=>{
@@ -313,20 +337,31 @@ async function nftLoadFinder(){
   if(seq!==nftFinderSeq)return;
   if(d.onChainId==null)throw new Error("that bounty has no on-chain id in poidh data");
   const tokenIds=[];let done=false,walkIncomplete=false;
-  for(let i=0;!done;i+=6){
-   const idx=Array.from({length:6},(_,j)=>i+j);
+  const walkCap=Math.min(112,Math.max(6,d.claims.length+12));
+  for(let i=0;i<walkCap&&!done;i+=6){
+   const idx=Array.from({length:Math.min(6,walkCap-i)},(_,j)=>i+j);
    const settled=await Promise.allSettled(idx.map(j=>chainRpc(chain,"eth_call",[{to:chainCore(chain),data:"0x34414835"+abiWord(d.onChainId)+abiWord(j)},"latest"])));
    for(const x of settled){
-    if(x.status==="fulfilled")tokenIds.push(parseInt(x.value.result,16));
+    if(x.status==="fulfilled"){
+     const result=String(x.value.result||"");
+     if(!/^0x[0-9a-f]{64}$/i.test(result)){done=true;break}
+     const tid=Number(BigInt(result));
+     if(!Number.isSafeInteger(tid)||tid<0||tid>1000000000){walkIncomplete=true;done=true;break}
+     tokenIds.push(tid);
+    }
     else if(x.reason&&x.reason.revert){done=true;break}
     else{walkIncomplete=true;done=true;break}
    }
   }
+  if(!done)walkIncomplete=true;
   if(!tokenIds.length){sel.innerHTML='<option value="">no on-chain claims yet</option>';meta.textContent="ℹ️ "+chain+" bounty #"+bid+" has no on-chain claims yet.";return}
-  const names=await Promise.all(tokenIds.map(async tid=>{
-   try{const r=await chainRpc(chain,"eth_call",[{to:chainCore(chain),data:"0xa888c2cd"+abiWord(tid)},"latest"]);
-    return decodeClaim(r.result).name}catch(e){return ""}
-  }));
+  const names=new Array(tokenIds.length).fill("");
+  for(let i=0;i<tokenIds.length;i+=6){
+   await Promise.all(tokenIds.slice(i,i+6).map(async(tid,j)=>{
+    try{const r=await chainRpc(chain,"eth_call",[{to:chainCore(chain),data:"0xa888c2cd"+abiWord(tid)},"latest"]);
+     names[i+j]=decodeClaim(r.result).name}catch(e){}
+   }));
+  }
   if(seq!==nftFinderSeq)return;
   sel.innerHTML=tokenIds.map((tid,i)=>`<option value="${tid}">token #${tid} · ${escapeHtml(cleanText(names[i]).slice(0,55)||"claim")}</option>`).join("");
   if(!$("nftId").value||tokenIds.includes(+$("nftId").value)){$("nftId").value=tokenIds[tokenIds.length-1];sel.value=String(tokenIds[tokenIds.length-1])}
@@ -352,18 +387,18 @@ $("pingBtn").onclick=async()=>{
   const seed=await sha256hex("guess-the-winner-ping:"+Date.now());
   const v=await chatCall(seed,"who wins");
   $("pingOut").hidden=false;
-  $("pingOut").textContent=`ChatEVM: “${v.reply}”\nlatency ${v.ms}ms · L1 block ${v.block} · via ${v.rpc}\nseed 0x${v.seed}\nsealed receipt ${v.receipt}`;
+  $("pingOut").textContent=`ChatEVM: “${v.reply}”\nlatency ${v.ms}ms · L1 block ${v.block} · via ${redactRpc(v.rpc)}\nseed 0x${v.seed}\nsealed receipt ${v.receipt}`;
   $("pingMeta").textContent="raw reply, verbatim";
  }catch(e){$("pingMeta").textContent="⚠️ "+e.message}
 };
 $("rpcSave").onclick=async()=>{
  const url=$("rpcInput").value.trim();
- let parsed;try{parsed=new URL(url)}catch(e){parsed=null}
- if(!parsed||parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.hash){$("rpcMeta").textContent="⚠️ Enter an https:// RPC URL without credentials or fragment.";return}
+ const safe=safeHttpsUrl(url);
+ if(!safe){$("rpcMeta").textContent="⚠️ Enter a public https:// RPC URL without credentials, fragment, localhost or private IP.";return}
  try{await verifyRpcChain(url,"mainnet")}catch(e){$("rpcMeta").textContent="⚠️ RPC rejected: "+e.message;return}
- try{sessionStorage.setItem("gtw-rpc",url)}catch(e){}
- if(!RPCS.includes(url))RPCS.unshift(url);
- $("rpcMeta").textContent="✅ Saved for this session — duels will try it first.";
+ try{sessionStorage.setItem("gtw-rpc",safe)}catch(e){}
+ CUSTOM_RPC=safe;if(!RPCS.includes(safe))RPCS.push(safe);
+ $("rpcMeta").textContent="✅ Saved for this session as a fallback. Warning: an RPC can lie, so public RPCs are tried first and the custom endpoint is shown redacted.";
 };
 
 // --- Dare Lab / Manga Court / presets / card() (original code) ---
@@ -404,7 +439,7 @@ async function ethCallL1(to,data,from){
  let last;
  for(const url of RPCS.slice(3)){try{return await attempt(url)}catch(e){errs.push(e);last=e}}
  const reverts=errs.filter(x=>x&&x.revert);
- if(reverts.length)throw reverts.find(x=>/too long/i.test(x.message))||reverts[0];
+ if(reverts.length&&(reverts.length===errs.length||reverts.length>=2))throw reverts.find(x=>/too long/i.test(x.message))||reverts[0];
  throw last||new Error("All Ethereum RPCs refused the call");
 }
 function decodeAnswerStruct(result){
@@ -490,6 +525,7 @@ async function verifyDareBounty(b){
 // --- PoidhV3 contract reads on Base (batch JSON-RPC, original code) ---
 const WEBSITE_OFFSET=986; // poidh.xyz/base/bounty/<on-chain id + 986> on Base
 async function baseBatch(calls){
+ if(!Array.isArray(calls)||calls.length>1000||calls.some(x=>typeof x!=="string"||!/^0x[0-9a-f]+$/i.test(x)||x.length>10000))throw new Error("invalid contract batch");
  const out=new Array(calls.length).fill(null);
  const starts=[];for(let i=0;i<calls.length;i+=25)starts.push(i);
  let nextChunk=0;
@@ -501,10 +537,17 @@ async function baseBatch(calls){
   let done=false;
   for(const url of CHAIN_RPCS.base){
    try{
+    await verifyRpcChain(url,"base");
     const r=await fetchTimeout(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)},20000);
-    const j=await r.json();
-    if(!Array.isArray(j))throw new Error("batch not supported");
-    if(j.some(item=>!item||item.error||!item.result))throw new Error("batch item error");
+    if(!r.ok)throw new Error("batch HTTP "+r.status);
+    const j=await readJsonCapped(r,4194304);
+    if(!Array.isArray(j)||j.length!==chunk.length)throw new Error("batch not supported");
+    const seen=new Set();
+    for(const item of j){
+     if(!item||item.error||typeof item.result!=="string"||item.result.length>2097152)throw new Error("batch item error");
+     if(!Number.isInteger(item.id)||item.id<i||item.id>=i+chunk.length||seen.has(item.id))throw new Error("batch id invalid");
+     seen.add(item.id);
+    }
     for(const item of j)out[item.id]=item.result;
     done=true;break;
    }catch(e){}
@@ -560,13 +603,15 @@ function showDareTicket(d,kicker){
 <b>${escapeHtml(m.name)}.</b> ${escapeHtml(m.ask)}
 Dare ${escapeHtml(d.seed.slice(2,8).toUpperCase())} · ${d.replayed?"replayed at":"Ethereum block"} ${d.block?Number(d.block).toLocaleString("en-US"):"now"} · the model read “${escapeHtml(d.read)}” · ${d.draws?`clearest of ${d.draws} draws (readability rule printed in the Lab notes)`:"rewritten from its seed"}
 Prompt “${escapeHtml(d.prompt)}” · seed ${escapeHtml(d.seed)}
-Forge Lab draft above is filled with the exact title, proof mode and authorship tag — preview it, dry-run it, then post only from your own wallet if you choose.
+<span id="dareDraftState">Forge Lab draft above is filled with the exact title, proof mode and authorship tag — preview it, dry-run it, then post only from your own wallet if you choose.</span>
 <button type="button" class="ghost" style="padding:4px 12px" id="dareAgain">Draw again</button> <button type="button" class="ghost" style="padding:4px 12px" id="dareShare">Share dare</button> <button type="button" class="ghost" style="padding:4px 12px" id="dareCard">Dare PNG</button> <button type="button" class="ghost" style="padding:4px 12px" id="dareVerify">Verify authorship via replay()</button> <a href="https://etherscan.io/address/${FRONTDOOR}#readContract" target="_blank" rel="noopener noreferrer">Replay it yourself on Etherscan ↗</a> <span class="meta" id="dareVerifyMeta"></span></div>`;
  const nextTitle=dareTitleFor(d.reply),nextDesc=dareDescriptionFor(d);
  const userEdited=($("forgeLabTitle").value&&$("forgeLabTitle").value!==lastAutoForgeTitle)||($("forgeLabDesc").value&&$("forgeLabDesc").value!==lastAutoForgeDesc);
  if(!userEdited||confirm("Replace your edited Forge Lab draft with this dare?")){
   $("forgeLabTitle").value=nextTitle;$("forgeLabDesc").value=nextDesc;
   lastAutoForgeTitle=nextTitle;lastAutoForgeDesc=nextDesc;
+ }else{
+  const ds=$("dareDraftState");if(ds)ds.textContent="Your edited Forge Lab draft was kept, so this dare was not copied into it.";
  }
  try{history.replaceState(null,"","#d="+d.promptHex+"."+d.seed+(d.sequel?"."+d.sequel.websiteId:""))}catch(e){}
  if(typeof updateForgePreview==="function")updateForgePreview();
@@ -577,7 +622,7 @@ Forge Lab draft above is filled with the exact title, proof mode and authorship 
 }
 let dareBusy=false,dareSeq=0;
 async function drawDare(raw,sequel){
- if(dareBusy)return null;
+ if(dareBusy){$("dareMeta").textContent="A dare draw is already running — wait for it to finish.";return null}
  dareBusy=true;const seq=++dareSeq;
  const b=$("dareBtn");b.disabled=true;
  $("dareMeta").textContent="ChatEVM is thinking on Ethereum mainnet…";
@@ -588,7 +633,7 @@ async function drawDare(raw,sequel){
   const got=[first,...more].sort((x,y)=>readability(y.reply)-readability(x.reply));
   if(seq!==dareSeq)return null;
   showDareTicket({...got[0],sequel:sequel||null,draws:got.length},"ChatEVM dares you");
-  $("dareMeta").textContent=first.trimmed?`The model reads only about seven words, so it got: “${first.prompt}”. Forge draft filled below.`:"Clearest draw kept; Forge draft filled below.";
+  $("dareMeta").textContent=first.trimmed?`The model reads only about seven words, so it got: “${first.prompt}”. Forge draft filled above.`:"Clearest draw kept; Forge draft filled above.";
   return got[0];
  }catch(e){
   $("dareMeta").textContent="⚠️ The model did not answer: "+e.message+". Try again in a moment.";
@@ -625,13 +670,19 @@ async function loadSequelCards(){
   const claims=await readClaimsOnchain(bs.map(b=>b.claimId));
   const cands=bs.map((b,i)=>({b,c:claims[i]}))
    .filter(x=>x.c&&x.c.name.trim().length>=4&&!/^test\b/i.test(x.c.name.trim())).slice(0,24);
-  let cache={};try{cache=JSON.parse(localStorage.getItem("gtw-seq-v2")||"{}")}catch(e){}
+  let cache={};try{const rawCache=JSON.parse(localStorage.getItem("gtw-seq-v2")||"{}");
+ if(rawCache&&typeof rawCache==="object"&&!Array.isArray(rawCache)){
+  for(const[k,v]of Object.entries(rawCache).slice(0,80)){
+   if(/^\d+$/.test(k)&&v&&typeof v==="object"&&Number.isFinite(v.at)&&/^\d{1,40}$/.test(String(v.amount??"0")))
+    cache[k]={image:ipfsToHttp(v.image)||null,amount:String(v.amount??"0"),at:v.at};
+  }
+ }}catch(e){}
   const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const noImg=[];let next=0,shown=0;
   const cardHtml=(x,img)=>{
    const web=x.b.id+WEBSITE_OFFSET;
    const paid=x.d&&x.d.amount?BigInt(x.d.amount):x.b.amount;
-   return`<div class="lens" style="margin:8px 0">${img?`<img class="nftmedia js-gateway-img" src="${escapeHtml(img)}" alt="Winning proof for ${escapeHtml(cleanText(x.b.name).slice(0,60))}" referrerpolicy="no-referrer" class="nftmedia js-remove-on-error">`:""}
+   return`<div class="lens" style="margin:8px 0">${img?`<img class="nftmedia js-gateway-img js-remove-on-error" src="${escapeHtml(img)}" alt="Winning proof for ${escapeHtml(cleanText(x.b.name).slice(0,60))}" referrerpolicy="no-referrer">`:""}
    <div class="who">Finished bounty</div><b>${escapeHtml(cleanText(x.b.name).slice(0,80))}</b>
    <div class="meta">Winning claim: “${escapeHtml(x.c.name.trim().slice(0,80))}” · <a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener noreferrer">poidh #${web}</a>, ${fmtEthWei(paid)} ETH paid out</div>
    <button type="button" class="ghost seqWrite" data-web="${web}" data-name="${escapeHtml(x.c.name.trim().slice(0,120))}" style="padding:6px 14px;margin-top:8px">Write the sequel</button></div>`;
@@ -681,7 +732,12 @@ async function loadDareBoard(){
  btn.disabled=true;meta.textContent="Reading the poidh contract on Base…";
  try{
   const n=await bountyCounterBase();
-  let memo={};try{memo=JSON.parse(localStorage.getItem("gtw-dare-board-v2")||"{}")}catch(e){}
+  let memo={};try{const rawMemo=JSON.parse(localStorage.getItem("gtw-dare-board-v2")||"{}");
+   if(rawMemo&&typeof rawMemo==="object"&&!Array.isArray(rawMemo))memo={
+    ids:Array.isArray(rawMemo.ids)?rawMemo.ids.filter(x=>Number.isInteger(x)&&x>=0&&x<=1000000000).slice(0,1000):[],
+    scanned:Number.isInteger(rawMemo.scanned)&&rawMemo.scanned>=0&&rawMemo.scanned<=1000000000?rawMemo.scanned:0,
+    full:rawMemo.full===true};
+  }catch(e){}
   const known=new Set(memo.ids||[]);
   // Scan the whole contract history in batches (counter is only ~600),
   // memoised after the first full scan; older dares are never invisible.
@@ -705,13 +761,21 @@ async function loadDareBoard(){
    return`<div class="verdict dare-board-card" data-state="${state}" data-web="${web}">🎲 “${escapeHtml(cleanDareLine(line))}”
 ${escapeHtml(proofModeOf(tag.seed).name)} · <a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener noreferrer">poidh #${web}</a>, ${fmtEthWei(b.amount)} ETH, ${state==="open"?"open for claims":state==="paid"?"paid out":"cancelled"} · ${b.createdAt?Math.max(0,Math.floor((Date.now()/1000-b.createdAt)/86400))+"d old":"age unknown"} · <span class="boardClaims" id="boardClaims${b.id}">claims…</span><span class="meta" id="boardBadge${b.id}">Checking with ChatEVM…</span></div>`;
   }).join("");
-  for(const b of bs){
-   fetchBountyData("base",b.id+WEBSITE_OFFSET).then(d=>{const el=$("boardClaims"+b.id);if(el)el.textContent=d&&Array.isArray(d.claims)?d.claims.length+" claims":"claims unknown"}).catch(()=>{});
-   verifyDareBounty(b).then(v=>{
-    const el=$("boardBadge"+b.id);if(!el)return;
-    el.closest(".dare-board-card").dataset.genuine=v.status==="verified"?"1":"0";el.textContent=v.status==="verified"?"✅ ChatEVM wrote this. Replayed on Ethereum just now.":"⚠️ Does not match what ChatEVM writes for this seed — treat as forged.";
-   }).catch(()=>{const el=$("boardBadge"+b.id);if(el)el.textContent="Could not reach Ethereum to check."});
+  let boardNext=0;
+  async function boardWorker(){
+   while(boardNext<bs.length){
+    const b=bs[boardNext++];
+    try{const d=await fetchBountyData("base",b.id+WEBSITE_OFFSET);
+     const el=$("boardClaims"+b.id);if(el)el.textContent=d&&Array.isArray(d.claims)?d.claims.length+" claims":"claims unknown";
+    }catch(e){}
+    try{const v=await verifyDareBounty(b);const el=$("boardBadge"+b.id);if(!el)continue;
+     el.closest(".dare-board-card").dataset.genuine=v.status==="verified"?"1":"0";
+     el.textContent=v.status==="verified"?"✅ ChatEVM wrote this. Replayed on Ethereum just now.":"⚠️ Does not match what ChatEVM writes for this seed — treat as forged.";
+    }catch(e){const el=$("boardBadge"+b.id);if(el)el.textContent="Could not reach Ethereum to check."}
+    if(typeof window.applyDareBoardFilter==="function")window.applyDareBoardFilter();
+   }
   }
+  await Promise.all(Array.from({length:Math.min(4,bs.length)},()=>boardWorker()));
  }catch(e){
   meta.textContent="⚠️ Could not read poidh on Base ("+e.message+"). Reload to try again.";
  }finally{btn.disabled=false}
@@ -719,8 +783,11 @@ ${escapeHtml(proofModeOf(tag.seed).name)} · <a href="https://poidh.xyz/base/bou
 $("dareBoardBtn").onclick=loadDareBoard;
 async function verifyDareInput(raw){
  const out=$("dareCheckOut");
- const m=String(raw||"").trim().replace(/\/data$|\/$/,"").match(/(?:base\/bounty\/)?(\d+)\s*$/);
- if(!m){out.innerHTML='<div class="verdict">Paste a poidh link like https://poidh.xyz/base/bounty/1601, or just the number.</div>';return}
+ const rawText=String(raw||"").trim().replace(/\/data$|\/$/,"");
+ const otherChain=rawText.match(/(arbitrum|mainnet|ethereum)\/bounty\/(\d+)/i);
+ if(otherChain){out.innerHTML=`<div class="verdict">This checker is Base-only. That link is ${escapeHtml(otherChain[1].toLowerCase())} bounty #${escapeHtml(otherChain[2])}, so it was not checked as a Base bounty.</div>`;return}
+ const m=rawText.match(/^(?:https?:\/\/(?:www\.)?poidh\.xyz\/base\/bounty\/|base\/bounty\/)?(\d+)$/i);
+ if(!m){out.innerHTML='<div class="verdict">Paste a Base poidh link like https://poidh.xyz/base/bounty/1601, or just the number.</div>';return}
  const web=Number(m[1]),onchain=web-WEBSITE_OFFSET;
  if(onchain<0){out.innerHTML=`<div class="verdict">Base bounty numbers on poidh start at ${WEBSITE_OFFSET}. Check the number.</div>`;return}
  out.innerHTML=`<div class="verdict">Reading poidh #${web} from the Base contract…</div>`;
@@ -749,7 +816,7 @@ $("dareCheckId").addEventListener("keydown",e=>{if(e.key==="Enter")$("dareCheckB
 // so a link cannot carry a fake line. Legacy query links still work.
 async function dareFromLink(){
  const h=location.hash.slice(1);
- let m=h.match(/^d=(0x[0-9a-f]+)\.(0x[0-9a-f]{64})(?:\.(\d+))?$/i);
+ let m=h.match(/^d=(0x[0-9a-f]{2,320})\.(0x[0-9a-f]{64})(?:\.(\d{1,10}))?$/i);
  if(m){
   $("dareMeta").textContent="Recomputing this dare with ChatEVM on Ethereum…";
   try{
@@ -757,7 +824,7 @@ async function dareFromLink(){
    const[a,blk]=await Promise.all([replayFrontDoor(prompt,m[2].toLowerCase()),fetchBlockInfo().then(x=>x.block).catch(()=>null)]);
    $("darePrompt").value=prompt;dareByteCount();
    document.getElementById("dareLab").scrollIntoView({block:"start"});showDareTicket({...a,prompt,promptHex:m[1].toLowerCase(),seed:m[2].toLowerCase(),block:blk,replayed:true,
-    sequel:m[3]?{websiteId:Number(m[3]),claimName:prompt}:null},"Shared dare, rewritten by ChatEVM just now");
+    sequel:m[3]&&Number(m[3])<=1000000000?{websiteId:Number(m[3]),claimName:prompt}:null},"Shared dare, rewritten by ChatEVM just now");
    $("dareMeta").textContent="";
   }catch(e){$("dareMeta").textContent="⚠️ Could not recompute the shared dare: "+e.message}
   return;
@@ -767,7 +834,7 @@ async function dareFromLink(){
  const q2=new URLSearchParams(location.search);
  if(q2.get("darePrompt")&&/^[0-9a-f]{64}$/i.test(q2.get("dareSeed")||"")){
   try{
-   const prompt=q2.get("darePrompt"),seed="0x"+q2.get("dareSeed").toLowerCase();
+   const prompt=clipBytesStr(q2.get("darePrompt"),160),seed="0x"+q2.get("dareSeed").toLowerCase();
    const a=await replayFrontDoor(prompt,seed);
    showDareTicket({...a,prompt,promptHex:textToHex(prompt),seed,block:null,replayed:true,sequel:null},"Shared dare, rewritten by ChatEVM just now");
   }catch(e){$("dareMeta").textContent="⚠️ dare replay: "+e.message}
@@ -775,9 +842,9 @@ async function dareFromLink(){
 }
 dareFromLink();window.addEventListener("hashchange",()=>{if(/^#(d|v)=/.test(location.hash)){document.getElementById("dareLab").scrollIntoView({block:"start"});dareFromLink()}});
 
-let mangaData=null,mangaLoadSeq=0;
+let mangaData=null,mangaLoadSeq=0,mangaTrySeq=0;
 function mangaInvalidate(){
- mangaData=null;mangaLoadSeq++;
+ mangaData=null;mangaLoadSeq++;mangaTrySeq++;
  $("mangaClaim").innerHTML='<option value="">Load defendants first…</option>';
  $("mangaOut").innerHTML="";
 }
@@ -794,7 +861,7 @@ async function mangaLoadDefendants(){
   if(!Array.isArray(d.claims))throw new Error("poidh loaded the bounty, but its claim list was missing. Try again.");
   if(!d.claims.length){mangaData=null;$("mangaClaim").innerHTML='<option value="">No claims on this bounty yet</option>';$("mangaMeta").textContent="ℹ️ "+chain+" bounty #"+id+" loaded successfully, but it genuinely has 0 claims. Manga Court needs a claim to put on trial.";return null}
   mangaData={chain,id,d};
-  $("mangaClaim").innerHTML=d.claims.map((c,i)=>`<option value="${i}">#${c.claimId} ${escapeHtml(displayTitle(c).slice(0,60))}</option>`).join("");
+  $("mangaClaim").innerHTML=d.claims.map((c,i)=>`<option value="${i}">#${escapeHtml(c.claimId)} ${escapeHtml(displayTitle(c).slice(0,60))}</option>`).join("");
   $("mangaMeta").textContent=`${d._staleAt?"⚠️ poidh fetch failed, last good copy from "+new Date(d._staleAt).toLocaleTimeString()+" · ":"✅ "}${d.claims.length} defendants loaded from ${chain} #${id}. Pick one, then unseal.`;
   return mangaData;
  }catch(e){
@@ -806,12 +873,13 @@ async function mangaLoadDefendants(){
 }
 $("mangaLoad").onclick=mangaLoadDefendants;
 async function probeUrl(url,ms=7000){
+ url=safeHttpsUrl(url);if(!url)return{state:"broken",status:0};
  // Returns {state:"ok"|"broken"|"unknown",status}. A link only counts as
  // evidence when it actually answers; CORS-blocked hosts are "unknown",
  // never silently scored as working (the old checklist gave 6/6 on
  // presence alone, even for 404 links).
  try{
-  const r=await fetchTimeout(url,{method:"GET",cache:"no-store",referrerPolicy:"strict-origin-when-cross-origin"},ms);
+  const r=await fetchTimeout(url,{method:"GET",cache:"no-store",referrerPolicy:"no-referrer"},ms);
   try{if(r.body)r.body.cancel()}catch(e){}
   if(r.ok)return{state:"ok",status:r.status};
   if(r.status===404||r.status===410)return{state:"broken",status:r.status};
@@ -823,19 +891,25 @@ async function probeGithub(url){
  if(!m)return{state:"broken",status:0};
  const repo=m[2].replace(/\.git$/,"");
  try{
-  const r=await fetchTimeout("https://api.github.com/repos/"+m[1]+"/"+repo,{headers:{accept:"application/vnd.github+json"}},7000);
+  const r=await fetchTimeout("https://api.github.com/repos/"+encodeURIComponent(m[1])+"/"+encodeURIComponent(repo),{headers:{accept:"application/vnd.github+json"}},7000);
   if(r.ok)return{state:"ok",status:r.status};
   if(r.status===404)return{state:"broken",status:404};
   return{state:"unknown",status:r.status};
  }catch(e){return{state:"unknown",status:0}}
 }
 function pickLiveUrl(urls){
- const clean=urls.map(u=>u.replace(/[),.;\]]+$/,""));
- return clean.find(u=>/^https:\/\//i.test(u)&&!/github\.com|poidh\.xyz|chatevm\.abxfs\.app|etherscan\.io|basescan\.org|x\.com|twitter\.com|youtube\.com|youtu\.be|warpcast\.com|docs\.google|notion\.so/i.test(u)
-  &&!/\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i.test(u)
-  &&!/(og|screenshot|claim)[^/]*\.(png|jpe?g|svg)/i.test(u))||"";
+ const blocked=new Set(["github.com","www.github.com","poidh.xyz","www.poidh.xyz","chatevm.abxfs.app","etherscan.io","basescan.org","x.com","www.x.com","twitter.com","www.twitter.com","youtube.com","www.youtube.com","youtu.be","warpcast.com","docs.google.com","notion.so","www.notion.so"]);
+ for(const raw of urls){
+  const clean=safeHttpsUrl(String(raw).replace(/[),.;\]]+$/,""));
+  if(!clean)continue;
+  const u=new URL(clean),host=u.hostname.toLowerCase();
+  if(blocked.has(host))continue;
+  if(/\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i.test(u.pathname))continue;
+  if(/(og|screenshot|claim)[^/]*\.(png|jpe?g|svg)$/i.test(u.pathname))continue;
+  return clean;
+ }
+ return "";
 }
-let mangaTrySeq=0;
 $("mangaTry").onclick=async()=>{const seq=++mangaTrySeq;
  const chainNow=normalizePoidhChain($("mangaChain").value),idNow=parseInt($("mangaId").value,10);
  if(!mangaData||mangaData.chain!==chainNow||mangaData.id!==idNow){
@@ -851,7 +925,7 @@ $("mangaTry").onclick=async()=>{const seq=++mangaTrySeq;
  const live=pickLiveUrl(urls);
  const repoUrl=urls.find(u=>/github\.com\/[^/\s)]+\/[^/\s)]+/i.test(u))||"";
  const ogUrl=urls.find(u=>/(^|[/._-])og([._-]|\.)[^/\s]*\.(png|jpe?g|svg)(\?|$)/i.test(u))||"";
- $("mangaTry").disabled=true;
+ $("mangaTry").disabled=true;$("mangaClaim").disabled=true;
  $("mangaMeta").textContent="💼 briefcase unsealed — verifying every evidence link for real (not just checking it exists)…";
  try{
   const img=await resolveImage(c).catch(()=>null);
@@ -895,7 +969,7 @@ $("mangaTry").onclick=async()=>{const seq=++mangaTrySeq;
   const ruling=judged===0?"UNVERIFIABLE from this browser — no ruling":score/judged>=0.8?"NOT GUILTY of being boring":score/judged>=0.5?"GUILTY of minor paperwork crimes":"GUILTY — evidence missing or broken";
   const shareText=`Manga Court verdict on poidh #${id} claim #${c.claimId}: ${ruling} (evidence ${score}/${judged} verified${unknown?", "+unknown+" unverifiable":""}). ChatEVM said "${v.reply}"`;
   $("mangaOut").innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px">
-<div class="lens"><div class="who">📖 Panel 1 · Defendant</div><div style="font-size:34px">🧑‍⚖️</div><b>${escapeHtml(displayTitle(c).slice(0,70))}</b><div class="meta">claim #${escapeHtml(c.claimId)} · ${escapeHtml(c.farcasterHandle||c.twitterHandle||(String(c.issuerAddress||"").length>14?String(c.issuerAddress).slice(0,6)+"…"+String(c.issuerAddress).slice(-4):c.issuerAddress||""))}</div>${img?`<img class="nftmedia js-gateway-img" src="${escapeHtml(img)}" alt="Proof image for ${escapeHtml(displayTitle(c).slice(0,60))}" referrerpolicy="no-referrer" data-cands="${escapeHtml(imageCandidates(img).join("|"))}" class="js-gateway-img">`:'<div class="meta">Proof image could not be loaded.</div>'}</div>
+<div class="lens"><div class="who">📖 Panel 1 · Defendant</div><div style="font-size:34px">🧑‍⚖️</div><b>${escapeHtml(displayTitle(c).slice(0,70))}</b><div class="meta">claim #${escapeHtml(c.claimId)} · ${escapeHtml(c.farcasterHandle||c.twitterHandle||(String(c.issuerAddress||"").length>14?String(c.issuerAddress).slice(0,6)+"…"+String(c.issuerAddress).slice(-4):c.issuerAddress||""))}</div>${img?`<img class="nftmedia js-gateway-img" src="${escapeHtml(img)}" alt="Proof image for ${escapeHtml(displayTitle(c).slice(0,60))}" referrerpolicy="no-referrer" data-cands="${escapeHtml(imageCandidates(img).join("|"))}">`:'<div class="meta">Proof image could not be loaded.</div>'}</div>
 <div class="lens"><div class="who">💼 Panel 2 · Evidence (links actually fetched)</div>${checks.map(x=>`<div>${icon(x[1].state)} ${x[0]} <span class="meta">${x[1].state==="ok"?"verified"+(x[1].status?" HTTP "+x[1].status:""):x[1].state==="broken"?"broken/missing"+(x[1].status?" HTTP "+x[1].status:""):"not counted — unverifiable from browser"} · ${escapeHtml(String(x[2]).slice(0,90))}</span></div>`).join("")}<div class="bar"><i style="width:${judged?score/judged*100:0}%"></i></div><div class="meta">Evidence Duel Meter ${score}/${judged} verified${unknown?" · "+unknown+" unverifiable, not counted against the defendant":""} (checklist printed, not model wisdom)</div></div>
 <div class="lens"><div class="who">📺 Panel 3 · Retro TV</div><div style="position:relative;background:linear-gradient(135deg,#1d4a32,#7a2a2a);border:2px solid #888;border-radius:8px;overflow:hidden;min-height:180px">
 ${img?`<img src="${escapeHtml(img)}" alt="Claim proof preview for ${escapeHtml(displayTitle(c).slice(0,60))}" loading="eager" referrerpolicy="no-referrer" data-cands="${escapeHtml(imageCandidates(img).join("|"))}" class="js-gateway-img" style="width:100%;height:180px;object-fit:cover;display:block;opacity:.92">`:`<div style="padding:28px 16px;text-align:center"><div style="font-size:34px">📺</div><b>${escapeHtml(displayTitle(c).slice(0,60))}</b><div class="meta">No proof photo on this claim — the live app link below is the evidence.</div></div>`}
@@ -911,7 +985,7 @@ ${live?`<div class="row" style="margin-top:6px"><button type="button" class="gho
    const frame=document.createElement("iframe");
    frame.title="Live app preview";frame.src=live;
    frame.setAttribute("sandbox","allow-scripts");
-   frame.referrerPolicy="no-referrer";frame.loading="lazy";frame.setAttribute("allow","");
+   frame.referrerPolicy="no-referrer";frame.loading="lazy";frame.setAttribute("allow","");frame.setAttribute("credentialless","");
    frame.style.cssText="width:100%;height:260px;border:2px solid #888;border-radius:8px;background:#fff;display:block;margin-top:8px";
    let loaded=false;
    frame.onload=()=>{loaded=true;$("mangaTvMeta").textContent="preview loaded below the proof photo — if that frame looks blank, the site blocks embedding; use the live app link. The proof above stays either way."};
@@ -922,7 +996,7 @@ ${live?`<div class="row" style="margin-top:6px"><button type="button" class="gho
   $("mangaCast").onclick=async()=>{const cmd=`cast call ${FRONTDOOR} ${replayCalldata(v.seed,v.prompt)} --rpc-url https://ethereum.publicnode.com`;try{await navigator.clipboard.writeText(cmd);$("mangaMeta").textContent="✅ cast call copied"}catch(e){prompt("Copy cast call:",cmd)}};
   $("mangaMeta").textContent="🔨 gavel down — evidence "+score+"/"+judged+" verified, verdict card ready to share";
  }catch(e){if(seq===mangaTrySeq)$("mangaMeta").textContent="⚠️ Manga Court could not finish: "+e.message}
- if(seq===mangaTrySeq)$("mangaTry").disabled=false;
+ if(seq===mangaTrySeq){$("mangaTry").disabled=false;$("mangaClaim").disabled=false}
 };
 /* Manga defendants load lazily with the Lab (see below). */
 document.querySelectorAll(".preset").forEach(b=>b.onclick=()=>{$("tribChain").value="base";$("tribId").value=b.dataset.preset;$("tribBtn").click()});
@@ -970,11 +1044,11 @@ $("seance").onclick=async()=>{
   if(!reply)throw new Error("The archive returned an empty exchange. Summon again.");
   $("seanceOut").hidden=false;
   $("seanceOut").textContent=`🕯️ ChatEVM #${id} (stored on Ethereum forever)\nHuman: “${read||"(empty prompt)"}”\nChatEVM: “${reply}”`;
-  $("seanceMeta").textContent="via "+rpc;
+  $("seanceMeta").textContent="via "+redactRpc(rpc);
  }catch(e){$("seanceOut").hidden=false;$("seanceOut").textContent="⚠️ "+e.message;$("seanceMeta").textContent=""}
  $("seance").disabled=false;
 };
-fetchTimeout("https://poidh.xyz/base/bounty/1601/data",{},15000).then(r=>r.json()).then(d=>{
+fetchTimeout("https://poidh.xyz/base/bounty/1601/data",{},15000).then(r=>readJsonCapped(r,2097152)).then(raw=>{const d=normalizeBountyData(raw,1601);
  if(d&&Array.isArray(d.claims)&&Number.isFinite(Number(d.amount)))$("fieldBadge").textContent=`poidh bounty #1601 live · ${(Number(d.amount)/1e18).toFixed(4)} ETH · ${d.claims.length} rival claims and counting`;
 }).catch(()=>{});
 const q=new URLSearchParams(location.search);
@@ -982,11 +1056,11 @@ if(q.get("match")){
  const seed=q.get("match").replace(/[^a-zA-Z0-9-]/g,"").slice(0,40);
  const rounds=Math.min(10,Math.max(1,Math.floor(+q.get("rounds"))||5));
  const diff=["4","6","8"].includes(q.get("diff"))?q.get("diff"):"6";$("diff").value=diff;
- const target=q.get("target")===null?null:Math.min(rounds,Math.max(0,Math.floor(+q.get("target"))||0));
- const targetBot=q.get("bot")===null?null:Math.min(rounds,Math.max(0,Math.floor(+q.get("bot"))||0));
+ const target=/^\d+$/.test(q.get("target")||"")?Math.min(rounds,+q.get("target")):null;
+ const targetBot=/^\d+$/.test(q.get("bot")||"")?Math.min(rounds,+q.get("bot")):null;
  const seedCards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||(seed.startsWith("daily-")||seed.startsWith("custom-")||seed.startsWith("tour-")?seed:"match-"+seed);
  const qid=Number.isInteger(+q.get("id"))&&+q.get("id")>0&&+q.get("id")<=1000000000?+q.get("id"):null;
- const listed=(q.get("list")||"").split(",").map(x=>x.split(":")).filter(x=>["base","arbitrum","mainnet"].includes(x[0])&&Number.isInteger(+x[1])&&+x[1]>0&&+x[1]<=1000000000).map(x=>[x[0],+x[1]]);
+ const listed=[...new Map((q.get("list")||"").split(",").slice(0,20).map(x=>x.split(":")).filter(x=>["base","arbitrum","mainnet"].includes(x[0])&&/^\d+$/.test(x[1]||"")&&+x[1]>0&&+x[1]<=1000000000).map(x=>[x[0]+":"+x[1],[x[0],+x[1]]])).values()];
  const poolList=shuffle(POOL,seededRand(seedCards));
  const list=qid?[[["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base",qid]]
   :listed.length?[...listed,...poolList.filter(x=>!listed.some(y=>y[0]===x[0]&&y[1]===x[1]))]

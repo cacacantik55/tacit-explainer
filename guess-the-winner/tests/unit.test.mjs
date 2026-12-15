@@ -139,3 +139,46 @@ test("audit regressions: no literal template, object string, inline onerror",()=
  const long=api.dareTitleFor("word ".repeat(80).trim());
  assert.ok(long.endsWith('"')&&long.length<=200);
 });
+
+const safetyApi = new Function(`${["isPrivateHostname","safeHttpsUrl","redactRpc","formatWeiEth","ipfsToHttp","normalizeClaim","normalizeBountyData"].map(n=>extract(n,appSrc)).join("\n")}
+return {isPrivateHostname,safeHttpsUrl,redactRpc,formatWeiEth,ipfsToHttp,normalizeClaim,normalizeBountyData};`)();
+
+test("safe URL validation rejects credentials and private hosts",()=>{
+ assert.equal(safetyApi.safeHttpsUrl("https://example.com/a"),"https://example.com/a");
+ assert.equal(safetyApi.safeHttpsUrl("https://user:pass@example.com/a"),null);
+ assert.equal(safetyApi.safeHttpsUrl("https://127.0.0.1/a"),null);
+ assert.equal(safetyApi.safeHttpsUrl("https://192.168.1.2/a"),null);
+ assert.equal(safetyApi.safeHttpsUrl("https://service.local/a"),null);
+ assert.equal(safetyApi.ipfsToHttp("data:image/svg+xml;base64,PHN2Zz4="),null);
+ assert.equal(safetyApi.ipfsToHttp("ipfs://bafy/hash name.png"),"https://ipfs.io/ipfs/bafy/hash%20name.png");
+});
+
+test("RPC redaction and wei formatting do not leak path/query",()=>{
+ assert.equal(safetyApi.redactRpc("https://rpc.example/secret-key?x=1"),"https://rpc.example…");
+ assert.equal(safetyApi.formatWeiEth(1000000000000000n),"0.001");
+ assert.equal(safetyApi.formatWeiEth(1500000000000000000n),"1.5");
+});
+
+test("poidh data normalization rejects mismatched and malicious ids",()=>{
+ const good=safetyApi.normalizeBountyData({id:1601,onChainId:615,title:"x",description:"y",amount:"7700000000000000",claims:[{claimId:10674,title:"a",description:"b",uri:"https://example.com/a.png"},null,{claimId:'1"><svg'}],winningClaim:null,acceptingClaims:true},1601);
+ assert.equal(good.claims.length,1);
+ assert.equal(good.claims[0].claimId,10674);
+ assert.equal(safetyApi.normalizeBountyData({id:'1601"><svg',claims:[]},1601),null);
+ assert.equal(safetyApi.normalizeBountyData({id:1602,claims:[]},1601),null);
+});
+
+test("audit regressions: races, forge guards, SW and CSV",()=>{
+ const app=readFileSync(new URL("../app.js",import.meta.url),"utf8");
+ const lab=readFileSync(new URL("../lab.js",import.meta.url),"utf8");
+ const judged=readFileSync(new URL("../judged.js",import.meta.url),"utf8");
+ const sw=readFileSync(new URL("../sw.js",import.meta.url),"utf8");
+ assert.match(app,/const stale=\(\)=>token!==roundToken\|\|game!==g/);
+ assert.match(app,/let forgeBusy=false/);
+ assert.match(lab,/let forgeLabBusy=false/);
+ assert.match(lab,/txState==="pending"/);
+ assert.match(lab,/walkCap=Math\.min\(112/);
+ assert.match(judged,/\[=\+\\-@\\t\\r\]/);
+ assert.doesNotMatch(judged,/window\.__judgedArena/);
+ assert.match(sw,/guess-the-winner-v17/);
+ assert.match(sw,/k\.startsWith\("guess-the-winner-"\)/);
+});

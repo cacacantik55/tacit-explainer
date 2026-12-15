@@ -30,7 +30,8 @@ function judgedBenchmarkSummary(rows){
  return{done:done.length,agree,accuracy:done.length?Math.round(agree/done.length*100):0,avgMs:ms.length?Math.round(ms.reduce((a,b)=>a+b,0)/ms.length):0};
 }
 function judgedExtractUrls(text){
- return[...new Set(String(text||"").match(/https?:\/\/[^\s)\]}>"']+/g)||[])].map(u=>u.replace(/[.,;:]$/,"")).slice(0,12);
+ return[...new Set(String(text||"").match(/https?:\/\/[^\s)\]}>"']+/g)||[])]
+  .map(u=>safeHttpsUrl(u.replace(/[.,;:]$/,""))).filter(Boolean).slice(0,12);
 }
 (function(){
 const esc=s=>escapeHtml(String(s??""));
@@ -41,7 +42,8 @@ const store={
  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 };
 function award(key,label){
- const a=store.get("gtw-judged-awards",{});
+ const raw=store.get("gtw-judged-awards",{});
+ const a=(raw&&typeof raw==="object"&&!Array.isArray(raw))?Object.fromEntries(Object.entries(raw).filter(([k,v])=>/^[a-z-]{1,40}$/.test(k)&&v&&typeof v.label==="string").slice(0,50)):{};
  if(!a[key]){a[key]={label,at:new Date().toISOString()};store.set("gtw-judged-awards",a);renderAwards()}
 }
 function download(name,text,type="application/json"){
@@ -53,9 +55,17 @@ async function copyText(text,msgEl){
  catch(e){prompt("Copy this:",text)}
 }
 async function bracket(chain,bountyId,claims,onStep){
- let alive=[...claims];const duels=[];
+ let alive=[...claims];const duels=[];let round=0;
+ if(!alive.length)return{champion:null,duels};
  while(alive.length>1){
-  const pairs=[];for(let i=0;i<alive.length;i+=2)pairs.push([alive[i],alive[i+1]||null]);
+  const pairs=[];
+  if(alive.length%2===1&&alive.length>1){
+   const byeIndex=(round*2+1)%alive.length;
+   const bye=alive[byeIndex],rest=alive.filter((_,i)=>i!==byeIndex);
+   for(let i=0;i<rest.length;i+=2)pairs.push([rest[i],rest[i+1]||null]);
+   pairs.push([bye,null]);
+  }else for(let i=0;i<alive.length;i+=2)pairs.push([alive[i],alive[i+1]||null]);
+  round++;
   const pinned=await fetchBlockInfo().catch(()=>null);
   const winners=await Promise.all(pairs.map(async([a,b])=>{
    if(!b)return a;
@@ -175,7 +185,7 @@ async function timed(name,fn){
 async function codeExists(chain,address){
  const {result,rpc}=await chainRpc(chain,"eth_getCode",[address,"latest"]);
  if(!result||result==="0x")throw new Error("no contract code");
- return Math.round((result.length-2)/2)+" bytes via "+rpc;
+ return Math.round((result.length-2)/2)+" bytes via "+redactRpc(rpc);
 }
 el("judgedProofBtn").onclick=async()=>{
  const btn=el("judgedProofBtn");btn.disabled=true;el("judgedProofMeta").textContent="running live checks…";
@@ -193,7 +203,7 @@ el("judgedProofBtn").onclick=async()=>{
   ["Ethereum block",async()=>{const v=await fetchBlockInfo();return v.block.toLocaleString()}],
   ["OG image",async()=>{const r=await fetchTimeout("/og.png?v=1601-audit",{method:"HEAD"},8000);if(!r.ok)throw new Error("HTTP "+r.status);return "HTTP "+r.status+" · "+(r.headers.get("content-type")||"image")}],
   ["PWA manifest + worker",async()=>{const[a,b]=await Promise.all([fetchTimeout("/manifest.webmanifest",{},8000),fetchTimeout("/sw.js",{},8000)]);if(!a.ok||!b.ok)throw new Error("manifest/worker HTTP "+a.status+"/"+b.status);return "manifest HTTP "+a.status+" · worker HTTP "+b.status}],
-  ["Open-source repo link",async()=>{const r=await fetchTimeout("https://api.github.com/repos/cacacantik55/tacit-explainer/contents/guess-the-winner",{headers:{accept:"application/vnd.github+json"}},10000);if(!r.ok)throw new Error("GitHub HTTP "+r.status);const j=await r.json();return Array.isArray(j)?j.length+" public files":"public"}]
+  ["Open-source repo link",async()=>{const r=await fetchTimeout("https://api.github.com/repos/cacacantik55/tacit-explainer/contents/guess-the-winner",{headers:{accept:"application/vnd.github+json"}},10000);if(!r.ok)throw new Error("GitHub HTTP "+r.status);const j=await readJsonCapped(r,1048576);return Array.isArray(j)?j.length+" public files":"public"}]
  ];
  state.checks=await Promise.all(checks.map(([n,f])=>timed(n,f)));
  const ok=state.checks.filter(x=>x.ok).length;
@@ -202,7 +212,7 @@ el("judgedProofBtn").onclick=async()=>{
  if(ok>=10)award("proof","Proof runner");
  btn.disabled=false;
 };
-function proofBundle(){return{generatedAt:new Date().toISOString(),app:location.href,bounty:"https://poidh.xyz/base/bounty/1601",repo:"https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner",contracts:{chatEvmOracle:ORACLE,chatEvmFrontDoor:FRONTDOOR,chatEvmMinter:MINTER,poidhBase:chainInfo("base").core,poidhArbitrum:chainInfo("arbitrum").core,poidhEthereum:chainInfo("mainnet").core},checks:state.checks,benchmark:state.benchmark,note:"No submit or transaction was made by this proof bundle."}}
+function proofBundle(){return{generatedAt:new Date().toISOString(),app:location.origin+location.pathname,bounty:"https://poidh.xyz/base/bounty/1601",repo:"https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner",contracts:{chatEvmOracle:ORACLE,chatEvmFrontDoor:FRONTDOOR,chatEvmMinter:MINTER,poidhBase:chainInfo("base").core,poidhArbitrum:chainInfo("arbitrum").core,poidhEthereum:chainInfo("mainnet").core},checks:state.checks,benchmark:state.benchmark,note:"No submit or transaction was made by this proof bundle."}}
 el("judgedProofCopy").onclick=()=>copyText(JSON.stringify(proofBundle(),null,2),el("judgedProofMeta"));
 el("judgedProofDownload").onclick=()=>download("guess-the-winner-proof.json",JSON.stringify(proofBundle(),null,2));
 
@@ -225,7 +235,7 @@ el("judgedBenchBtn").onclick=async()=>{
  }
  const s=judgedBenchmarkSummary(state.benchmark);
  el("judgedBenchMeta").textContent=`done: model agreed ${s.agree}/${s.done} (${s.accuracy}%, small sample) · avg ${s.avgMs}ms`;
- award("benchmark","Benchmarker");btn.disabled=false;
+ if(s.done)award("benchmark","Benchmarker");btn.disabled=false;
 };
 function renderBenchmark(){
  const s=judgedBenchmarkSummary(state.benchmark);
@@ -233,17 +243,27 @@ function renderBenchmark(){
 }
 el("judgedBenchCsv").onclick=()=>{
  const rows=[["chain","id","title","issuerWinner","modelChampion","agree","duels","ms"],...state.benchmark.map(r=>[r.chain,r.id,r.title||"",r.issuerWinner||"",r.modelChampion||"",r.agree??"",r.duels||"",r.ms||""])];
- download("chatevm-vs-issuer-benchmark.csv",rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(",")).join("\n"),"text/csv");
+ download("chatevm-vs-issuer-benchmark.csv",rows.map(r=>r.map(x=>{let v=String(x);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}).join(",")).join("\n"),"text/csv");
 };
 el("judgedBenchShare").onclick=async()=>{
  const s=judgedBenchmarkSummary(state.benchmark);
  const text=`ChatEVM vs issuer benchmark: the 200k onchain model agreed with paid poidh winners ${s.agree}/${s.done} times (${s.accuracy}%, small sample). Run it live:`;
- try{if(navigator.share)await navigator.share({title:"ChatEVM vs issuer",text,url:location.href});else await copyText(text+" "+location.href,el("judgedBenchMeta"))}catch(e){}
+ try{if(navigator.share)await navigator.share({title:"ChatEVM vs issuer",text,url:location.origin+location.pathname});else await copyText(text+" "+location.origin+location.pathname,el("judgedBenchMeta"))}catch(e){}
 };
 
 async function latestIds(chain,depth){
  const starts={base:1601,arbitrum:349,mainnet:54};let latest=starts[chain];
- for(let i=0;i<12;i++){const d=await fetchBountyData(chain,latest+1);if(!d)break;latest++}
+ try{
+  const{result}=await chainRpc(chain,"eth_call",[{to:chainInfo(chain).core,data:"0xa0d59787"},"latest"]);
+  const counter=Number(BigInt(result));
+  if(Number.isSafeInteger(counter)&&counter>0)latest=counter+chainInfo(chain).offset-1;
+  else throw new Error("counter unavailable");
+ }catch(e){
+  for(let i=0;i<30;i++){
+   try{const d=await fetchBountyData(chain,latest+1,{throwOnError:true});if(!d)break;latest++}
+   catch(err){if(/could not find|HTTP 404|HTTP 400/.test(err.message))break;throw err}
+  }
+ }
  return Array.from({length:depth},(_,i)=>latest-i).filter(x=>x>0);
 }
 el("judgedAtlasBtn").onclick=async()=>{
@@ -256,7 +276,7 @@ el("judgedAtlasBtn").onclick=async()=>{
    const rows=await fetchManyBounties(chain,ids);
    rows.forEach(d=>{d._chain=chain;state.atlas.push(d)});
   }
-  award("atlas","Atlas explorer");renderAtlas();
+  if(state.atlas.length)award("atlas","Atlas explorer");renderAtlas();
  }catch(e){el("judgedAtlasMeta").textContent="⚠️ "+e.message}
  btn.disabled=false;
 };
@@ -273,10 +293,14 @@ function renderAtlas(){
 }
 ["judgedAtlasSearch","judgedAtlasFilter","judgedAtlasSort"].forEach(id=>el(id).addEventListener("input",renderAtlas));
 
+let arenaSeq=0;
 async function loadArena(){
+ const seq=++arenaSeq;
  el("judgedArenaMeta").textContent="loading live #1601 field…";
  const d=await fetchBountyData("base",1601,{retries:3,throwOnError:true});
- state.arena={d,pick:store.get("gtw-1601-prediction",null),champion:null,duels:[]};
+ if(seq!==arenaSeq)return state.arena?.d||d;
+ const pickRaw=store.get("gtw-1601-prediction",null);
+ state.arena={d,pick:/^\d+$/.test(String(pickRaw??""))?String(pickRaw):null,champion:null,duels:[]};
  renderArena();return d;
 }
 function renderArena(){
@@ -285,23 +309,29 @@ function renderArena(){
  el("judgedArenaOut").innerHTML=`<div class="judged-grid">${a.d.claims.map(c=>{const urls=judgedExtractUrls((c.title||"")+" "+(c.description||""));return`<article class="judged-card arena-card" data-picked="${String(a.pick)===String(c.claimId)}"><h3>#${esc(c.claimId)} ${esc(displayTitle(c))}</h3><p>${esc(cleanText(c.description).length>180?cleanText(c.description).slice(0,180).replace(/\s+\S*$/,"")+"…":cleanText(c.description)||"No description text.")}</p><p class="meta">${esc(c.farcasterHandle||c.twitterHandle||(String(c.issuerAddress||"").length>14?String(c.issuerAddress).slice(0,6)+"…"+String(c.issuerAddress).slice(-4):c.issuerAddress||""))}</p><div class="row"><button type="button" class="ghost" data-arena-pick="${esc(c.claimId)}" aria-pressed="${String(a.pick)===String(c.claimId)}" aria-label="Predict claim ${esc(c.claimId)}">${String(a.pick)===String(c.claimId)?"★ Your prediction":"Predict this"}</button>${urls[0]?`<a class="ghost" href="${esc(urls[0])}" target="_blank" rel="noopener noreferrer">Evidence ↗</a>`:""}</div></article>`}).join("")}</div>${a.champion?`<div class="verdict">🤖 ChatEVM bracket champion: <b>#${esc(a.champion.claimId)} ${esc(displayTitle(a.champion))}</b> after ${a.duels.length} duels. ${a.pick?("Your prediction #"+esc(a.pick)+(String(a.pick)===String(a.champion.claimId)?" matches the model.":" differs from the model.")):""}</div>`:""}`;
  el("judgedArenaOut").querySelectorAll("[data-arena-pick]").forEach(b=>b.onclick=()=>{state.arena.pick=b.dataset.arenaPick;store.set("gtw-1601-prediction",state.arena.pick);award("prediction","Rival predictor");renderArena();document.querySelector(`[data-arena-pick="${state.arena.pick}"]`)?.focus()});
 }
-el("judgedArenaLoad").onclick=async()=>{try{await loadArena()}catch(e){el("judgedArenaMeta").textContent="⚠️ "+e.message}};
+el("judgedArenaLoad").onclick=async()=>{const b=el("judgedArenaLoad");b.disabled=true;try{await loadArena()}catch(e){el("judgedArenaMeta").textContent="⚠️ "+e.message}b.disabled=false};
 el("judgedArenaRun").onclick=async()=>{
- const btn=el("judgedArenaRun");btn.disabled=true;
- try{if(!state.arena)await loadArena();el("judgedArenaMeta").textContent="ChatEVM dueling the live field on L1…";
-  const r=await bracket("base",1601,state.arena.d.claims,d=>{el("judgedArenaMeta").textContent="duel: "+d.prompt+" → “"+d.reply+"”"});
-  state.arena.champion=r.champion;state.arena.duels=r.duels;award("arena","Arena runner");renderArena();
- }catch(e){el("judgedArenaMeta").textContent="⚠️ "+e.message}
- btn.disabled=false;
+ const btn=el("judgedArenaRun"),loadBtn=el("judgedArenaLoad");btn.disabled=true;loadBtn.disabled=true;
+ let seq=arenaSeq;
+ try{if(!state.arena)await loadArena();seq=++arenaSeq;
+  const arena=state.arena;
+  if(!arena.d.claims.length)throw new Error("No live claims to duel yet.");
+  el("judgedArenaMeta").textContent="ChatEVM dueling the live field on L1…";
+  const r=await bracket("base",1601,arena.d.claims,d=>{if(seq===arenaSeq&&state.arena===arena)el("judgedArenaMeta").textContent="duel: "+d.prompt+" → “"+d.reply+"”"});
+  if(seq!==arenaSeq||state.arena!==arena)return;
+  arena.champion=r.champion;arena.duels=r.duels;if(r.champion)award("arena","Arena runner");renderArena();
+ }catch(e){if(seq===arenaSeq)el("judgedArenaMeta").textContent="⚠️ "+e.message}
+ btn.disabled=false;loadBtn.disabled=false;
 };
 el("judgedArenaShare").onclick=async()=>{
  const a=state.arena;const text=a?`My poidh #1601 prediction: claim #${a.pick||"—"}. ChatEVM bracket champion: ${a.champion?"#"+a.champion.claimId+" "+displayTitle(a.champion):"not run yet"}. Duel the field live:`:"Duel the live poidh #1601 field with ChatEVM:";
- try{if(navigator.share)await navigator.share({title:"#1601 rival arena",text,url:location.href});else await copyText(text+" "+location.href,el("judgedArenaMeta"))}catch(e){}
+ try{if(navigator.share)await navigator.share({title:"#1601 rival arena",text,url:location.origin+location.pathname});else await copyText(text+" "+location.origin+location.pathname,el("judgedArenaMeta"))}catch(e){}
 };
 
 el("judgedInspBtn").onclick=async()=>{
  const btn=el("judgedInspBtn");btn.disabled=true;
  const chain=el("judgedInspChain").value,id=Number(el("judgedInspId").value);
+ if(!Number.isInteger(id)||id<=0||id>1000000000){el("judgedInspMeta").textContent="Enter a valid bounty id.";btn.disabled=false;return}
  el("judgedInspMeta").textContent="inspecting live…";
  try{
   const d=await fetchBountyData(chain,id,{retries:3,throwOnError:true});
@@ -317,7 +347,7 @@ el("judgedInspBtn").onclick=async()=>{
   state.inspector={chain,id,title:d.title,completeness:comp,claims:d.claims?.length||0,prizeUsd:Number(d.priceUsd)||0,acceptingClaims:d.acceptingClaims,winningClaim:d.winningClaim?.claimId||null,winnerCheck,model:model&&!model.error?{prompt:model.prompt,reply:model.reply,champion:model.winner.claimId,how:model.how,block:model.block,receipt:model.receipt}:model,urls};
   el("judgedInspOut").innerHTML=`<h3>${esc(chain)} #${esc(id)} — ${esc(cleanText(d.title))}</h3><div class="judged-kpis"><div class="judged-kpi"><span class="meta">Completeness</span><b>${comp.percent}%</b><span class="meta">${comp.ok}/${comp.total} fields</span></div><div class="judged-kpi"><span class="meta">Claims</span><b>${d.claims?.length||0}</b></div><div class="judged-kpi"><span class="meta">Prize</span><b>$${(Number(d.priceUsd)||0).toFixed(2)}</b></div><div class="judged-kpi"><span class="meta">Status</span><b>${d.winningClaim?"Paid":d.acceptingClaims?"Open":"Closed"}</b></div></div>
   <div class="judged-scroll" tabindex="0" role="region" aria-label="Completeness table"><table class="judged-table"><tbody>${comp.rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${r[1]?"✅ present":"⚠️ missing"}</td></tr>`).join("")}</tbody></table></div>
-  ${winnerCheck?`<div class="verdict">⛓️ On-chain winner check: claimer ${esc(winnerCheck.claimer)} · ${winnerCheck.match?"✅ matches paid winner":"⚠️ does not match website winner"} · via ${esc(winnerCheck.rpc)}</div>`:""}
+  ${winnerCheck?`<div class="verdict">⛓️ On-chain winner check: claimer ${esc(winnerCheck.claimer)} · ${winnerCheck.match===true?"✅ matches paid winner":winnerCheck.match===false?"⚠️ does not match website winner":"claimer read, no winner address to compare"} · via ${esc(redactRpc(winnerCheck.rpc))}</div>`:""}
   ${model&&!model.error?`<div class="verdict">🤖 Winner vs challenger duel: “${esc(model.prompt)}” → ChatEVM “${esc(model.reply)}” · advances claim #${esc(model.winner.claimId)} (${esc(model.how)}) · L1 block ${esc(model.block)}</div>`:model?`<div class="verdict">⚠️ Model duel failed: ${esc(model.error)}</div>`:""}
   ${urls.length?`<p class="meta">Evidence links: ${urls.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u.slice(0,64))}↗</a>`).join(" · ")}</p>`:""}`;
   el("judgedInspMeta").textContent="inspection complete";award("inspector","Bounty inspector");
@@ -333,21 +363,27 @@ function promptMeta(){
 }
 el("judgedPromptTemplate").onchange=e=>{el("judgedPromptInput").value=e.target.value;promptMeta()};
 el("judgedPromptInput").addEventListener("input",promptMeta);promptMeta();
+let promptSeq=0;
 async function runPrompt(count){
  const raw=el("judgedPromptInput").value.trim();if(!raw)return;
- el("judgedPromptOut").innerHTML="<p class='meta'>asking Ethereum L1…</p>";state.promptRuns=[];
+ const seq=++promptSeq,runs=[];
+ el("judgedPromptBtn").disabled=true;el("judgedPrompt3").disabled=true;
+ el("judgedPromptOut").innerHTML="<p class='meta'>asking Ethereum L1…</p>";
  for(let i=0;i<count;i++){
-  try{const v=await askModel(raw,"judged-prompt-studio:"+raw+":"+i+":"+new Date().toISOString().slice(0,10));state.promptRuns.push(v)}
-  catch(e){state.promptRuns.push({error:e.message,prompt:raw})}
+  try{const v=await askModel(raw,"judged-prompt-studio:"+raw+":"+i+":"+new Date().toISOString().slice(0,10));runs.push(v)}
+  catch(e){runs.push({error:e.message,prompt:raw})}
+  if(seq!==promptSeq)return;
  }
+ state.promptRuns=runs;
  el("judgedPromptOut").innerHTML=state.promptRuns.map((v,i)=>v.error?`<div class="verdict">⚠️ Seed ${i+1}: ${esc(v.error)}</div>`:`<div class="verdict">Seed ${i+1} · asked “${esc(v.prompt)}” · model read “${esc(v.read)}”\n<b>ChatEVM:</b> “${esc(v.reply)}”\nL1 block ${esc(v.block)} · seed 0x${esc(v.seed)} · receipt ${esc(v.receipt)}</div>`).join("")+`<div class="row"><button type="button" class="ghost" id="judgedPromptCopy">Copy replay bundle</button></div>`;
  el("judgedPromptCopy").onclick=()=>copyText(JSON.stringify(state.promptRuns,null,2),el("judgedPromptMeta"));
- award("prompt","Prompt studio");
+ if(state.promptRuns.some(v=>!v.error))award("prompt","Prompt studio");
+ el("judgedPromptBtn").disabled=false;el("judgedPrompt3").disabled=false;
 }
 el("judgedPromptBtn").onclick=()=>runPrompt(1);
 el("judgedPrompt3").onclick=()=>runPrompt(3);
 
-const _uxRaw=store.get("gtw-judged-ux",{});const uxPrefs=(_uxRaw&&typeof _uxRaw==="object"&&!Array.isArray(_uxRaw))?_uxRaw:{};
+const _uxRaw=store.get("gtw-judged-ux",{});const uxPrefs={};if(_uxRaw&&typeof _uxRaw==="object"&&!Array.isArray(_uxRaw))for(const k of["judged-large","judged-contrast","judged-calm","judged-focus","sound"])uxPrefs[k]=_uxRaw[k]===true;
 function applyUx(){["judged-large","judged-contrast","judged-calm","judged-focus"].forEach(c=>document.body.classList.toggle(c,!!uxPrefs[c]));section.querySelectorAll("[data-ux]").forEach(b=>b.setAttribute("aria-pressed",String(!!uxPrefs[b.dataset.ux])))}
 applyUx();
 section.querySelectorAll("[data-ux]").forEach(b=>b.onclick=()=>{uxPrefs[b.dataset.ux]=!uxPrefs[b.dataset.ux];store.set("gtw-judged-ux",uxPrefs);applyUx();el("judgedUxMeta").textContent=b.textContent+": "+(uxPrefs[b.dataset.ux]?"on":"off")});
@@ -365,8 +401,7 @@ document.addEventListener("keydown",e=>{
  const k=e.key.toLowerCase();
  if(k==="?"){keyboardHelp();el("judgedUxBox").scrollIntoView({behavior:"smooth"})}
  else if(k==="h"&&typeof goHome==="function")goHome();
- else if(k==="t")el("tour")?.click();
- else if(k==="d")el("daily")?.click();
+ else if(k==="t"&&!game)el("tour")?.click();
+ else if(k==="d"&&!game)el("daily")?.click();
 });
-window.__judgedArena={state,proofBundle,renderAtlas,renderBenchmark};
 })();
