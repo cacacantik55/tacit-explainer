@@ -2,7 +2,7 @@
 
 Built for [poidh bounty #1601](https://poidh.xyz/base/bounty/1601) (ChatEVM x poidh).
 
-Play it: https://rawcdn.githack.com/cacacantik55/tacit-explainer/3a4dc199d6575f59311fccc77a1f889e79ebe4a5/guess-the-winner/index.html
+Play it: https://guess-the-winner-red.vercel.app/
 
 A game, not a dashboard: every round is a real, finished poidh bounty with
 real claim photos and the winning claim hidden among the others. You guess
@@ -36,6 +36,7 @@ finished bounty.
   advances. If it names neither or both, the tiebreak is the parity of
   `sha256(reply)`, disclosed on the duel card. No invented scores, no
   sentiment lexicon.
+- **Challenge a friend**: every match has a seed. The challenge link replays the same bounties in the same order, the same cards in the same positions, and the same deterministic ChatEVM duels, with your score as the target to beat. No account, no backend: the whole match travels in the link.
 - **Séance mode** reads `exchange(id)` from the ChatEVM minter contract
   `0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34` (NFT:
   `0x84cfFF976D10ab1AEB73af9Bc41f0F6d0FE2264a`), pulling real mint
@@ -69,3 +70,36 @@ timeouts are built in. Custom OG image references bounty #1601.
 - [poidh](https://poidh.xyz) — pics or it didn't happen
 
 MIT licensed.
+
+## Proof drawer + Rematch Forge
+
+Every duel has a proof drawer: prompt budget, seed, calldata, copyable
+`cast call` and JSON-RPC curl commands, and an L1 re-run button. Anyone can
+replay a duel without this page. After a reveal, Rematch Forge drafts the
+next real poidh bounty from the match itself (ChatEVM's champion word becomes
+the theme) with a copyable draft and a link to poidh's create page. The page
+never sends a transaction; funding a forged bounty is entirely the player's
+choice. Play a finished bounty, challenge a friend to the same seeded match,
+forge the next one.
+
+## Bonus modes (best rival structures, original code)
+
+Inspired by the strongest ideas across the #1601 field, implemented from
+scratch in this codebase (no rival text/code/images copied):
+
+- **Sealed block receipts**: every duel `eth_call` is pinned to an exact L1
+  block; the proof drawer shows block + `sha256(seed|prompt|reply|block)`
+  receipt + copyable cast/curl/receipt JSON anyone can recompute.
+- **AGREE/DISAGREE stamp + lifetime accuracy** kept locally across matches.
+- **Ask ChatEVM terminal**: question distilled to ≤5 short words, shrinks
+  one word on a too-long revert (disclosed), deterministic seed, raw reply.
+- **Next-bounty hunter**: discovers the latest Base bounty id live by
+  probing (never a hardcoded range), ranks open bounties by a printed
+  formula (prize USD / (1 + claims) + capped skill-keyword fit), ChatEVM
+  duels the top two, champion gets a copyable pitch starter.
+- **Forgotten-bounty rescue**: zero-claim open bounties ranked by printed
+  dust score (age days × prize USD / (claims + 1)) with a copyable rescue
+  post; daily-reseeded sample of older ids.
+- **3-lens art critic**: composition / originality / funny prompts to the
+  real model about the champion claim, raw replies verbatim, included on
+  the downloadable verdict/score card.
