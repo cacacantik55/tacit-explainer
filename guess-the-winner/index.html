@@ -21,7 +21,7 @@ h1{font-size:clamp(34px,6vw,58px);line-height:1.02;margin:26px 0 10px}h1 em{colo
 .sub{color:var(--mut);font-size:17px;max-width:760px;line-height:1.55}
 .scorebar{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0}
 .score{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;text-align:center}
-.score b{font-size:34px;display:block}.score small{color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.score b{font-size:34px;display:block}.score small{color:var(--mut);text-transform:uppercase;letter-spacing:.04em;font-size:11px}
 .score.you b{color:var(--acc2)}.score.bot b{color:var(--acc)}.score.iss b{color:#c4b5fd}
 .panel{background:rgba(21,26,48,.85);border:1px solid var(--line);border-radius:22px;padding:20px;margin:16px 0}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -33,10 +33,10 @@ select,input{background:var(--card2);color:var(--ink);border:1px solid var(--lin
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:16px}
 .claim{background:var(--card);border:2px solid var(--line);border-radius:18px;overflow:hidden;cursor:pointer;transition:.15s;text-align:left;color:var(--ink);padding:0;font-weight:400}
 .claim:hover{transform:translateY(-3px);border-color:var(--acc)}
-.claim .ph{width:100%;height:170px;background:linear-gradient(135deg,#1c2342,#3b1d5e);display:flex;align-items:center;justify-content:center;font-size:44px}
+.claim .ph{width:100%;height:170px;background:linear-gradient(135deg,#1c2342,#3b1d5e);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--mut);text-align:center;padding:10px}
 .claim img{width:100%;height:170px;object-fit:cover;display:block;background:#0a0d1c}
-.claim .body{padding:13px}.claim h3{margin:0 0 6px;font-size:16px;line-height:1.3}
-.claim p{margin:0;color:var(--mut);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.claim .body{padding:13px}.claim h3{margin:0 0 6px;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+.claim p{margin:0;color:var(--mut);font-size:13px;line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .claim.picked{border-color:var(--acc2)}.claim.winner{border-color:var(--acc);box-shadow:0 0 0 3px rgba(255,209,102,.35)}
 .claim.botpick{outline:3px dashed var(--acc);outline-offset:-8px}
 .tag{display:inline-block;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800;margin:8px 6px 0 0}
@@ -60,8 +60,8 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 <p class="sub">Every round is a <b>real, finished poidh bounty</b> with real claim photos. The winning claim is hidden among the others. Pick who you think won, then challenge a friend to the exact same match — then <b>ChatEVM</b>, a 200,000-parameter chat model living entirely inside Ethereum, duels the claims head-to-head live on L1 until one champion remains. Then we reveal who the issuer actually paid. No wallet. No fees. Every duel can be re-run and verified.</p>
 <div class="steps"><div><b>1 · Guess</b>Real finished poidh bounty, winner hidden.</div><div><b>2 · ChatEVM duels on L1</b>Its own words pick each duel winner.</div><div><b>3 · Issuer reveal</b>Verified against the PoidhV3 contract.</div></div><div class="scorebar">
 <div class="score you"><small>You</small><b id="sYou">0</b><small id="sYouSub">0 / 0 correct</small></div>
-<div class="score bot"><small>ChatEVM</small><b id="sBot">0</b><small id="sBotSub">200k params, on L1</small></div>
-<div class="score iss"><small>Issuer</small><b id="sIss">—</b><small>ground truth</small></div></div>
+<div class="score bot"><small>ChatEVM</small><b id="sBot">0</b><small id="sBotSub">200k on L1</small></div>
+<div class="score iss"><small>Issuer</small><b id="sIss">—</b><small id="sIssSub">rounds judged</small></div></div>
 <div class="progress"><i id="prog" style="width:0%"></i></div>
 <div class="panel" id="setup">
 <div class="row">
@@ -135,24 +135,33 @@ async function rpcRaw(url,method,params){
  return j.result;
 }
 async function fetchBlockInfo(){
- let last;
- for(const url of RPCS){try{
-  const blockHex=await rpcRaw(url,"eth_blockNumber",[]);
-  return{rpc:url,block:parseInt(blockHex,16),blockHex};
- }catch(e){if(e.revert)throw e;last=e.name==="AbortError"?"timeout":e.message}}
- throw new Error("All Ethereum RPCs refused the block lookup ("+last+"). Try again in a moment.");
+ try{
+  return await Promise.any(RPCS.map(async url=>{
+   const blockHex=await rpcRaw(url,"eth_blockNumber",[]);
+   return{rpc:url,block:parseInt(blockHex,16),blockHex};
+  }));
+ }catch(e){throw new Error("All Ethereum RPCs refused the block lookup. Try again in a moment.")}
 }
 async function rpcCall(to,data,pinned){
- let last;
  const order=pinned?[pinned.rpc,...RPCS.filter(u=>u!==pinned.rpc)]:RPCS;
- for(const url of order){try{
-  const blockHex=pinned&&url===pinned.rpc?pinned.blockHex:await rpcRaw(url,"eth_blockNumber",[]);
+ const attempt=async url=>{
+  const blockHex=pinned?pinned.blockHex:await rpcRaw(url,"eth_blockNumber",[]);
   const t0=performance.now();
   const result=await rpcRaw(url,"eth_call",[{to,data,gas:"0x1c9c380"},blockHex]);
-  if(result) return{result,rpc:url,block:parseInt(blockHex,16),blockHex,ms:Math.round(performance.now()-t0)};
-  last="empty result";
- }catch(e){if(e.revert)throw e;last=e.name==="AbortError"?"timeout":e.message}}
- throw new Error("All Ethereum RPCs refused the call ("+last+"). Try again in a moment.");
+  if(!result)throw new Error("empty result");
+  return{result,rpc:url,block:parseInt(blockHex,16),blockHex,ms:Math.round(performance.now()-t0)};
+ };
+ // Race the first three RPCs so one hung endpoint cannot stall a duel;
+ // a true contract revert rejects on every endpoint and is re-thrown as-is.
+ try{return await Promise.any(order.slice(0,3).map(attempt))}
+ catch(e){
+  const errs=e&&e.errors?e.errors:[e];
+  if(errs.some(x=>x&&x.revert)){const r=errs.find(x=>x.revert);throw r}
+ }
+ let last;
+ for(const url of order.slice(3)){try{return await attempt(url)}
+  catch(e){if(e.revert)throw e;last=e.name==="AbortError"?"timeout":e.message}}
+ throw new Error("All Ethereum RPCs refused the call ("+(last||"timeout")+"). Try again in a moment.");
 }
 function hexToText(h){const pairs=String(h||"").match(/.{2}/g)||[];const b=new Uint8Array(pairs.map(x=>parseInt(x,16)));return new TextDecoder().decode(b)}
 async function verifyWinnerOnChain(chain,d){
@@ -195,6 +204,7 @@ function duelWord(c,used){
 }
 async function duel(chain,bountyId,a,b,pinned){
  const used=new Set();let wa=duelWord(a,used);used.add(wa);let wb=duelWord(b,used);
+ if(wb===wa)wb=wb+"x";
  const seed=await sha256hex(`guess-the-winner-duel:${chain}:${bountyId}:${a.claimId}:${b.claimId}`);
  let prompt=wa+" or "+wb, v=null, shrunkFrom=null;
  // Even short-looking pairs can exceed the ~12-token window when both words
@@ -229,24 +239,82 @@ function ipfsToHttp(u){
  return null;
 }
 const _imgCache=new Map(),_bountyCache=new Map();
+function imageCandidates(u){
+ if(!u)return[];
+ const out=[u];
+ const m=String(u).match(/\/ipfs\/([A-Za-z0-9]+(?:\/[^?#]*)?)/);
+ if(m){for(const g of["https://ipfs.io/ipfs/","https://dweb.link/ipfs/","https://gateway.pinata.cloud/ipfs/"]){
+  const alt=g+m[1]; if(!out.includes(alt))out.push(alt);
+ }}
+ return out;
+}
+async function probeImage(url,ms=4500){
+ // Fast path: 1KB range request verifies the host is alive without
+ // downloading multi-MB photos just to deal the cards.
+ try{
+  const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
+  try{
+   const r=await fetch(url,{headers:{Range:"bytes=0-1023"},signal:ctl.signal,referrerPolicy:"no-referrer"});
+   const ct=r.headers.get("content-type")||"";
+   if(r.body)r.body.cancel().catch(()=>{});
+   if(r.ok&&(ct.startsWith("image/")||ct.includes("octet-stream")))return url;
+   if(r.status>=400)return null;
+  }finally{clearTimeout(t)}
+ }catch(e){if(e.name==="AbortError")return null}
+ // CORS-blocked or odd host: fall back to a real Image load.
+ return new Promise(res=>{
+  const im=new Image();let done=false;
+  const fin=v=>{if(!done){done=true;res(v)}};
+  const t=setTimeout(()=>fin(null),ms);
+  im.onload=()=>{clearTimeout(t);fin(im.naturalWidth>0?url:null)};
+  im.onerror=()=>{clearTimeout(t);fin(null)};
+  im.referrerPolicy="no-referrer";im.src=url;
+ });
+}
 async function resolveImage(c){
  const key=c.uri||""; if(_imgCache.has(key))return _imgCache.get(key);
  const p=(async()=>{
  const uri=ipfsToHttp(c.uri); if(!uri)return null;
- if(/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(uri))return uri;
- try{
-  const r=await fetchTimeout(uri,{},9000); if(!r.ok)return null;
-  const ct=r.headers.get("content-type")||"";
-  if(ct.startsWith("image/"))return uri;
-  const m=await r.json();
-  const img=ipfsToHttp(m.image||m.image_url||null);
-  if(img)return img;
-  const anim=ipfsToHttp(m.animation_url||null);
-  return anim&&/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(anim)?anim:null;
- }catch(e){return null}
+ let img=null;
+ if(/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(uri))img=uri;
+ else{
+  try{
+   const r=await fetchTimeout(uri,{},6000); if(!r.ok)return null;
+   const ct=r.headers.get("content-type")||"";
+   if(ct.startsWith("image/"))img=uri;
+   else{
+    const m=await r.json();
+    img=ipfsToHttp(m.image||m.image_url||null);
+    if(!img){const anim=ipfsToHttp(m.animation_url||null);
+     img=anim&&/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(anim)?anim:null;}
+   }
+  }catch(e){return null}
+ }
+ if(!img)return null;
+ // Some claim photos live on dead hosts (404/503/dead tunnels, verified
+ // live in the pool). Probe the URL, fall back across IPFS gateways, and
+ // report null so card selection can prefer claims whose photo loads.
+ for(const cand of imageCandidates(img)){
+  const ok=await probeImage(cand);
+  if(ok)return ok;
+ }
+ return null;
  })(); _imgCache.set(key,p);
  p.then(v=>{if(!v)_imgCache.delete(key)});
  return p;
+}
+// Pick round cards preferring claims whose photo actually loads, keeping
+// the seeded order stable so challenge links replay the same match.
+async function selectCards(d,winner,others,n){
+ const need=n-1,ok=[],rest=[];let i=0;
+ const cap=Math.min(others.length,Math.max(n*2,10));
+ while(ok.length<need&&i<cap){
+  const batch=others.slice(i,Math.min(cap,i+Math.max(need-ok.length+3,4)));
+  i+=batch.length;
+  const imgs=await Promise.all(batch.map(c=>resolveImage(c).catch(()=>null)));
+  batch.forEach((c,j)=>(imgs[j]?ok:rest).push(c));
+ }
+ return[...ok,...rest,...others.slice(i)].slice(0,need);
 }
 async function loadBounty(chain,id){
  const key=chain+"/"+id; if(_bountyCache.has(key))return _bountyCache.get(key);
@@ -269,11 +337,9 @@ async function prefetchTour(){
   const winner=d.claims.find(c=>c.claimId===d.winningClaim.claimId)||d.winningClaim;
   const rng=seededRand("tour-1565-base-1565");
   const others=shuffle(d.claims.filter(c=>c.claimId!==winner.claimId),rng);
-  const cards=shuffle([winner,...others.slice(0,3)],rng);
-  await Promise.all(cards.map(async c=>{
-   const img=await resolveImage(c);
-   if(img){const im=new Image();im.src=img}
-  }));
+  const picked=await selectCards(d,winner,others,4);
+  const cards=shuffle([winner,...picked],rng);
+  await Promise.all(cards.map(c=>resolveImage(c)));
   const b=$("tour"); if(b)b.textContent="⚡ 60-second judge tour (ready)";
  }catch(e){}
 }
@@ -285,7 +351,8 @@ if(!(_conn&&(_conn.saveData||/2g/.test(_conn.effectiveType||"")))){
 function updateScore(){
  $("sYou").textContent=game?game.you:0;$("sBot").textContent=game?game.bot:0;
  $("sYouSub").textContent=game?`${game.you} / ${game.played} correct`:"0 / 0 correct";
- $("sBotSub").textContent=game&&game.played?`${game.bot} / ${game.played} correct`:"200k params, on L1";
+ $("sBotSub").textContent=game&&game.played?`${game.bot} / ${game.played} correct`:"200k on L1";
+ $("sIss").textContent=game&&game.played?game.played:"—";
  $("prog").style.width=game?Math.min(100,game.played/game.total*100)+"%":"0%";
  try{localStorage.setItem("gtw-best-streak",Math.max(game?game.best:0,+(localStorage.getItem("gtw-best-streak")||0)))}catch(e){}
 }
@@ -341,20 +408,27 @@ async function nextRound(){
  const rng=game.seedCards?seededRand(game.seedCards+"-"+chain+"-"+id):Math.random;
  const others=shuffle(d.claims.filter(c=>c.claimId!==winner.claimId),rng);
  const n=Math.min(+$("diff").value,d.claims.length);
- const cards=shuffle([winner,...others.slice(0,n-1)],rng);
+ $("bTitle").textContent=d.title;$("prompt").textContent="⏳ Dealing cards with live photos…";
+ const picked=await selectCards(d,winner,others,n);
+ if(token!==roundToken)return;
+ const cards=shuffle([winner,...picked],rng);
  game.cards=cards;game.winner=winner;game.picked=null;game.duels=[];
  $("bTitle").textContent=d.title;
- $("bMeta").textContent=`${chain} bounty #${id} · ${d.claims.length} claims · prize ${(Number(d.amount)/1e18).toFixed(Number(d.amount)/1e18<0.001?6:4)} ETH · winner hidden until you pick`;
+ const prizeEth=Number(d.amount)/1e18;
+ $("bMeta").textContent=`${chain} bounty #${id} · ${d.claims.length} claims · prize ${Number.isFinite(prizeEth)?prizeEth.toFixed(prizeEth<0.001?6:4)+" ETH":"—"}${Number(d.priceUsd)>0?" (~$"+Number(d.priceUsd).toFixed(2)+")":""} · winner hidden until you pick`;
  $("prompt").textContent="👉 Which claim did the issuer actually pay?";saveMatch();
  $("cards").innerHTML=cards.map((c,i)=>`<button class="claim" data-i="${i}">
-   <div class="ph" id="ph${i}">🖼️</div>
+   <div class="ph" id="ph${i}">⏳ loading photo…</div>
    <div class="body"><h3>${escapeHtml(displayTitle(c))}</h3><p>${escapeHtml(cleanText(c.description).slice(0,220))}</p><div class="tags"></div></div></button>`).join("");
  document.querySelectorAll(".claim").forEach(el=>el.onclick=()=>pick(+el.dataset.i));
  cards.forEach(async(c,i)=>{
    const img=await resolveImage(c);if(token!==roundToken)return;
    const ph=$("ph"+i);if(!ph||!ph.isConnected)return;
-   if(img){const im=document.createElement("img");im.loading="lazy";im.decoding="async";im.referrerPolicy="no-referrer";im.alt=displayTitle(c);im.src=img;im.onerror=()=>{if(im.isConnected)im.replaceWith(ph)};ph.replaceWith(im)}
-   else ph.textContent="🖼️ no photo";
+   if(img){const im=document.createElement("img");im.decoding="async";im.referrerPolicy="no-referrer";im.alt=displayTitle(c);
+    im.onload=()=>{if(ph.isConnected)ph.replaceWith(im)};
+    im.onerror=()=>{ph.textContent="🖼️ photo unavailable"};
+    im.src=img}
+   else ph.textContent="🖼️ photo unavailable";
  });
 }
 function celebrate(){try{if(navigator.vibrate)navigator.vibrate([40,60,40])}catch(e){}
@@ -455,8 +529,8 @@ function finish(){
  clearSavedMatch();
  $("roundMeta").textContent="Game over";
  const vsTarget=game.target===null?"":game.you>game.target?` ⚔️ Challenge beaten: you ${game.you} vs target ${game.target}.`:game.you===game.target?` ⚔️ Challenge tied at ${game.target}.`:` ⚔️ Challenge lost: you ${game.you} vs target ${game.target}.`;
- $("bTitle").textContent=game.you>game.bot?"🏆 You out-guessed the onchain brain!":game.you===game.bot?"🤝 Dead heat with 200,000 parameters.":"🤖 ChatEVM wins this time. Rematch?";
- $("bMeta").textContent="";const L=lifetime();$("prompt").textContent=`Final: You ${game.you}/${game.played} · ChatEVM ${game.bot}/${game.played} · best streak 🔥 ${game.best}.${vsTarget} Lifetime: You ${L.you}/${L.played} vs ChatEVM ${L.bot}/${L.played}.`;
+ $("bTitle").textContent=!game.played?"No rounds completed":game.you>game.bot?"🏆 You out-guessed the onchain brain!":game.you===game.bot?"🤝 Dead heat with 200,000 parameters.":"🤖 ChatEVM wins this time. Rematch?";
+ $("bMeta").textContent="";const L=lifetime();$("prompt").textContent=game.played?`Final: You ${game.you}/${game.played} · ChatEVM ${game.bot}/${game.played} · best streak 🔥 ${game.best}.${vsTarget} Lifetime: You ${L.you}/${L.played} vs ChatEVM ${L.bot}/${L.played}.`:"Those bounties could not be loaded. Try the judge tour or another bounty id.";
  $("cards").innerHTML="";$("reveal").innerHTML="";
  $("next").hidden=false;$("next").textContent="↻ Play again";$("share").hidden=false;$("challenge").hidden=false;$("forge").hidden=false;$("critic").hidden=false;$("copylink").hidden=true;
  if(game.you>game.bot)celebrate();$("next").onclick=()=>location.reload();
@@ -464,10 +538,10 @@ function finish(){
 $("next").onclick=()=>nextRound();
 $("start").onclick=()=>{const seed=matchSeed();startGame(shuffle(POOL,seededRand("match-"+seed)),+$("rounds").value,"challenge match "+seed,"match-"+seed,{seed})};
 $("tour").onclick=()=>{$("diff").value="4";startGame([["base",1565]],1,"60-second judge tour","tour-1565",{seed:"tour-1565"});setTimeout(()=>$("game").scrollIntoView({behavior:"smooth"}),300)};
-$("daily").onclick=()=>{const day=new Date().toISOString().slice(0,10);const rng=seededRand("daily-"+day);startGame(shuffle(POOL,rng),5,"daily "+day,"daily-"+day,{seed:"daily-"+day})};
+$("daily").onclick=()=>{const day=new Date().toISOString().slice(0,10);const rng=seededRand("daily-"+day);$("diff").value="6";startGame(shuffle(POOL,rng),5,"daily "+day,"daily-"+day,{seed:"daily-"+day})};
 $("resume").onclick=()=>resumeMatch();
 $("discardSave").onclick=()=>{clearSavedMatch();$("setupMsg").textContent="Saved match discarded."};
-$("custom").onclick=async()=>{const id=+$("bid").value;if(!id){$("setupMsg").textContent="Enter a bounty id first.";return}
+$("custom").onclick=async()=>{const id=+$("bid").value;if(!Number.isInteger(id)||id<=0){$("setupMsg").textContent="Enter a valid bounty id (a whole number above 0).";return}
  $("setupMsg").textContent="Checking bounty…";
  try{await loadBounty($("chain").value,id);startGame([[$("chain").value,id]],1,"custom bounty","custom-"+$("chain").value+"-"+id,{seed:"custom-"+$("chain").value+"-"+id})}catch(e){$("setupMsg").textContent="⚠️ "+e.message}};
 $("copylink").onclick=async()=>{
@@ -546,7 +620,8 @@ async function askModel(rawPrompt,seedLabel){
   const seed=await sha256hex(seedLabel+":"+prompt);
   try{const v=await chatCall(seed,prompt);return{...v,original,shrunk}}
   catch(e){
-   if(!e.revert||!prompt.includes(" "))throw e;
+   if(!e.revert)throw e;
+   if(!prompt.includes(" "))throw new Error("That word is too long for the 200k brain — try a shorter, simpler word.");
    prompt=prompt.split(" ").slice(0,-1).join(" ");shrunk=true;
   }
  }
@@ -592,7 +667,7 @@ $("huntBtn").onclick=async()=>{
  btn.disabled=true;out.innerHTML="";$("huntMeta").textContent="discovering latest Base bounty id live…";
  try{
   let latest=1601;
-  while(latest<1661){const nxt=await fetchBountyData("base",latest+1);if(!nxt)break;latest++}
+  for(let probe=0;probe<200;probe++){const nxt=await fetchBountyData("base",latest+1);if(!nxt)break;latest++}
   $("huntMeta").textContent=`latest Base #${latest} · scanning newest bounties…`;
   let open=[],scannedTo=latest;
   while(open.length<4&&scannedTo>Math.max(0,latest-80)){
@@ -666,6 +741,7 @@ $("critic").onclick=async()=>{
 };
 renderLifetime();renderResume();
 document.addEventListener("keydown",e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
  if(!game||game.picked!==null||!game.cards||$("game").hidden)return;
  const n=parseInt(e.key,10);
@@ -688,13 +764,13 @@ $("seance").onclick=async()=>{
   }
   if(!reply)throw new Error("The archive returned an empty exchange. Summon again.");
   $("seanceOut").hidden=false;
-  $("seanceOut").textContent=`🕯️ ChatEVM #${id} (stored on Ethereum forever)\nHuman: “${read}”\nChatEVM: “${reply}”`;
+  $("seanceOut").textContent=`🕯️ ChatEVM #${id} (stored on Ethereum forever)\nHuman: “${read||"(empty prompt)"}”\nChatEVM: “${reply}”`;
   $("seanceMeta").textContent="via "+rpc;
  }catch(e){$("seanceOut").hidden=false;$("seanceOut").textContent="⚠️ "+e.message;$("seanceMeta").textContent=""}
  $("seance").disabled=false;
 };
 fetchTimeout("https://poidh.xyz/base/bounty/1601/data",{},15000).then(r=>r.json()).then(d=>{
- if(d&&Array.isArray(d.claims))$("fieldBadge").textContent=`poidh bounty #1601 live · ${(Number(d.amount)/1e18).toFixed(4)} ETH · ${d.claims.length} rival claims and counting`;
+ if(d&&Array.isArray(d.claims)&&Number.isFinite(Number(d.amount)))$("fieldBadge").textContent=`poidh bounty #1601 live · ${(Number(d.amount)/1e18).toFixed(4)} ETH · ${d.claims.length} rival claims and counting`;
 }).catch(()=>{});
 const q=new URLSearchParams(location.search);
 if(q.get("match")){
@@ -704,8 +780,9 @@ if(q.get("match")){
  const target=q.get("target")===null?null:Math.min(rounds,Math.max(0,+q.get("target")||0));
  const targetBot=q.get("bot")===null?null:Math.min(rounds,Math.max(0,+q.get("bot")||0));
  const seedCards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||(seed.startsWith("daily-")||seed.startsWith("custom-")||seed.startsWith("tour-")?seed:"match-"+seed);
- const list=q.get("id")?[[["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base",+q.get("id")]]:shuffle(POOL,seededRand(seedCards));
+ const qid=Number.isInteger(+q.get("id"))&&+q.get("id")>0?+q.get("id"):null;
+ const list=qid?[[["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base",qid]]:shuffle(POOL,seededRand(seedCards));
  startGame(list,rounds,"challenge match "+seed,seedCards,{seed,target,targetBot});
-}else if(q.get("id")){const ch=["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base";if(["4","6","8"].includes(q.get("diff")))$("diff").value=q.get("diff");const cards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||("custom-"+ch+"-"+q.get("id"));startGame([[ch,+q.get("id")]],1,"live bounty",cards,{seed:cards}).then(()=>{if(q.get("autopick"))setTimeout(()=>pick(0),1200)})}
+}else if(q.get("id")&&Number.isInteger(+q.get("id"))&&+q.get("id")>0){const ch=["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base";if(["4","6","8"].includes(q.get("diff")))$("diff").value=q.get("diff");const cards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||("custom-"+ch+"-"+q.get("id"));startGame([[ch,+q.get("id")]],1,"live bounty",cards,{seed:cards}).then(()=>{if(q.get("autopick"))setTimeout(()=>pick(0),1200)})}
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});
 </script></body></html>

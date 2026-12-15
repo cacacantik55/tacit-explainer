@@ -124,3 +124,9 @@ scratch in this codebase (no rival text/code/images copied):
   so a refresh or phone-browser reload offers a one-tap resume of the exact
   same match instead of losing progress. Saves expire after 7 days and can
   be discarded; finished matches clear their save.
+- **Dead-photo-proof cards**: some real claim photos live on dead hosts
+  (404/503/dead tunnels, verified live across the round pool). Card
+  selection now probes candidate photos (1KB range request, IPFS gateway
+  fallback) and prefers claims whose photo actually loads, keeping the
+  seeded order stable for challenge replays; a photo that still cannot
+  load shows a labelled placeholder instead of a broken card.
