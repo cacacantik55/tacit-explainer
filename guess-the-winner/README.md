@@ -103,3 +103,19 @@ scratch in this codebase (no rival text/code/images copied):
 - **3-lens art critic**: composition / originality / funny prompts to the
   real model about the champion claim, raw replies verbatim, included on
   the downloadable verdict/score card.
+
+## Judge tour, speed, PWA, native share
+
+- **60-second judge tour**: one click starts a 4-card round (Base #1565),
+  prefetched while the page is idle so the click is instant; the button
+  shows "(ready)" once data and photos are warm.
+- **Parallel bracket**: duels in each bracket level run in parallel,
+  pinned to one shared L1 block per level; seeds and replies are identical
+  to sequential play, and the measured bracket time is shown at reveal.
+- **Installable PWA**: `manifest.webmanifest` + `sw.js` cache the app
+  shell network-first; live poidh data and L1 calls always come from the
+  network, never from cache.
+- **Native share**: challenge links and the score-card PNG go through the
+  phone's share sheet, with clipboard/download fallbacks. Correct guesses
+  get a confetti + haptic celebration (disabled under
+  `prefers-reduced-motion`); claim photos carry real alt text.
