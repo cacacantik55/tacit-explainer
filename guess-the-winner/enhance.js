@@ -10,7 +10,7 @@ function renderMangaRoster(){
  const {d}=mangaData,sel=Number($id("mangaClaim").value||0);
  const trunc=(t,n)=>{t=String(t||"").trim();if(t.length<=n)return t;const cut=t.slice(0,n);const sp=cut.lastIndexOf(" ");return (sp>20?cut.slice(0,sp):cut).replace(/[\s,;:—-]+$/,"")+"…"};
  const who=c=>{const h=c.farcasterHandle||c.twitterHandle;if(h)return h;const a=String(c.issuerAddress||"");return a.length>14?a.slice(0,6)+"…"+a.slice(-4):a};
- box.innerHTML=d.claims.map((c,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===sel}" title="${esc(displayTitle(c))}">${identicon(c.issuerAddress)}<span class="r-title"><b>#${esc(c.claimId)} ${esc(trunc(displayTitle(c),80))}</b></span><span class="meta r-who">${esc(who(c))}${d.winningClaim&&d.winningClaim.claimId===c.claimId?" · 🏆 winner":" · on trial"}</span><span class="meta r-desc">${esc(trunc(cleanText(c.description),140))}</span></button>`).join("");
+ box.innerHTML=d.claims.map((c,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===sel}" title="${esc(displayTitle(c))}">${identicon(c.issuerAddress)}<span class="r-title"><b>#${esc(c.claimId)} ${esc(trunc(displayTitle(c),80))}</b></span><span class="meta r-who">${esc(who(c))}${d.winningClaim&&d.winningClaim.claimId===c.claimId?" · 🏆 winner":" · on trial"}</span><span class="meta r-desc">${esc(trunc(cleanText(c.description),140))}${extractUrls((c.title||"")+" "+(c.description||"")).length?" · 🔗 "+extractUrls((c.title||"")+" "+(c.description||"")).length+" evidence link(s) in panel":""}</span></button>`).join("");
  box.querySelectorAll("button").forEach(b=>b.onclick=()=>{const i=b.dataset.i;$id("mangaClaim").value=i;renderMangaRoster();document.querySelector(`#mangaRoster button[data-i="${i}"]`)?.focus();$id("mangaTry").click()});
 }
 const oldMangaLoad=mangaLoadDefendants;
@@ -22,7 +22,7 @@ function requirementRows(){
  if(!mangaData)return[];
  const desc=String(mangaData.d.description||"");
  const sec=(desc.match(/requirements?[:\n]([\s\S]*?)(?:\n\s*(?:judging|deadline|prize)\b|$)/i)||[])[1]||desc;
- return sec.split(/\n|•|;/).map(x=>cleanText(x).trim()).filter(x=>x.length>8).slice(0,10);
+ return sec.split(/\n|•|;/).map(x=>plainText(x).replace(/^[#>*\-\s]+/,"").trim()).filter(x=>x.length>8).slice(0,10);
 }
 const mangaObserver=new MutationObserver(()=>{
  const out=$id("mangaOut");if(!out)return;

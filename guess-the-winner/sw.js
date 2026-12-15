@@ -1,4 +1,4 @@
-const CACHE="guess-the-winner-v17";
+const CACHE="guess-the-winner-v18";
 const SHELL=["/","/og.png","/icon-180.png","/icon-192.png","/icon-512.png","/manifest.webmanifest","/app.js","/lab.js","/enhance.js","/judged.js"];
 const CORE=["/","/app.js","/lab.js","/enhance.js","/judged.js","/manifest.webmanifest"];
 self.addEventListener("install",e=>{

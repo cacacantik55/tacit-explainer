@@ -51,7 +51,24 @@ function shuffle(a,rng=Math.random){a=[...a];for(let i=a.length-1;i>0;i--){const
 function seededRand(seed){let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^h>>>15,2246822507);h^=h>>>13;return(h>>>0)/4294967296}}
 async function sha256hex(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function cleanText(s){return String(s??"").replace(/https?:\/\/\S+/g,"").replace(/\s+/g," ").trim()}
+function errorText(e){if(!e)return"unknown error";if(typeof e==="string")return e;if(e.message&&typeof e.message==="string")return e.message;try{const j=JSON.stringify(e);if(j&&j!=="{}")return j.slice(0,240)}catch(_){}return"unknown error"}
+function plainText(s){return String(s??"")
+ .replace(/!\[([^\]]*)\]\([^)]*\)/g,"$1")
+ .replace(/\[([^\]]+)\]\((?:https?:\/\/[^)\s]+)\)/g,"$1")
+ .replace(/https?:\/\/\S+/g,"")
+ .replace(/<[^>]+>/g," ")
+ .replace(/^\s{0,3}#{1,6}\s+/gm,"")
+ .replace(/^\s*>\s?/gm,"")
+ .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm,"").replace(/\s[-*+]\s+/g," ")
+ .replace(/(\*\*|__)(.*?)\1/g,"$2").replace(/(\*|_)([^*_]+)\1/g,"$2")
+ .replace(/~~(.*?)~~/g,"$1").replace(/`{1,3}([^`]*)`{1,3}/g,"$1")
+ .replace(/\s+/g," ").trim()}
+function cleanText(s){return plainText(s)}
+function extractUrls(text){return[...new Set(String(text||"").match(/https?:\/\/[^\s)\]}>"']+/g)||[])].map(u=>safeHttpsUrl(u.replace(/[.,;:]+$/,""))).filter(Boolean).slice(0,12)}
+function claimLinksHtml(c,chain,id){const urls=extractUrls((c?.title||"")+" "+(c?.description||""));
+ const bounty=chain&&id?`<a href="https://poidh.xyz/${escapeHtml(chain)}/bounty/${escapeHtml(id)}" target="_blank" rel="noopener noreferrer">claim #${escapeHtml(c?.claimId??"")} on poidh ↗</a>`:"";
+ const ev=urls.map((u,i)=>`<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${urls.length>1?"evidence "+(i+1):"evidence"} ↗</a>`).join(" · ");
+ return[bounty,ev].filter(Boolean).join(" · ")}
 function truncText(s,n){const t=cleanText(s);if(t.length<=n)return t;const cut=t.slice(0,n),sp=cut.lastIndexOf(" ");return(sp>20?cut.slice(0,sp):cut).replace(/[\s,;:—-]+$/,"")+"…"}
 function displayTitle(c){const t=cleanText(c.title);if(!t)return"Photo claim #"+c.claimId;if(t.length<=90)return t;const cut=t.slice(0,90),sp=cut.lastIndexOf(" ");return(sp>30?cut.slice(0,sp):cut).replace(/[\s,;:—-]+$/,"")+"…"}
 async function fetchTimeout(url,opts={},ms=15000){const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);try{return await fetch(url,{...opts,signal:ctl.signal})}finally{clearTimeout(t)}}
@@ -830,7 +847,11 @@ $("forge").onclick=()=>{
 };
 
 function distillPrompt(raw){
- const words=String(raw||"").toLowerCase().replace(/[^a-z\s-]/g," ").split(/\s+/).filter(w=>w.length>=2).map(w=>w.slice(0,10));
+ // Keep names and numbers intact: "Raja 123" must not become "raja".
+ // Diacritics are folded (model vocab is plain), digits/case are kept.
+ const folded=String(raw||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+ const words=folded.replace(/[^A-Za-z0-9\s-]/g," ").split(/[\s-]+/)
+  .filter(w=>w.length>=2||/^\d+$/.test(w)).map(w=>w.slice(0,12));
  return words.slice(0,4).join(" ");
 }
 async function askModel(rawPrompt,seedLabel){
@@ -898,7 +919,7 @@ function readBountyStale(chain,id){
  try{const raw=localStorage.getItem(bountyCacheKey(chain,id));if(!raw||raw.length>524288)return null;
   const x=JSON.parse(raw);if(!x||!Number.isFinite(x.at)||Date.now()-x.at>24*60*60*1000||x.at>Date.now()+60000)return null;
   const data=normalizeBountyData(x.data,id);if(!data)return null;
-  data._staleAt=x.at;data.url=`https://poidh.xyz/${chain}/bounty/${id}`;return data}catch(e){return null}
+  data._staleAt=x.at;data.url=`https://poidh.xyz/${chain}/bounty/${id}`;data._chain=chain;return data}catch(e){return null}
 }
 function writeBountyStale(chain,id,d){
  try{const copy={...d};delete copy._staleAt;
@@ -936,7 +957,7 @@ async function fetchBountyData(chain,id,opts={}){
     const raw=await readJsonCapped(r,2097152);
     const d=normalizeBountyData(raw,id);
     if(!d)throw new Error("poidh returned incomplete or mismatched bounty data");
-    d.url=`https://poidh.xyz/${chain}/bounty/${id}`;
+    d.url=`https://poidh.xyz/${chain}/bounty/${id}`;d._chain=chain;
     if(opts.cacheStale)writeBountyStale(chain,id,d);
     return d;
    }catch(e){
@@ -969,66 +990,83 @@ function dustScore(d){
  const ageDays=Math.max(0,(Date.now()/1000-Number(d.createdAt||0))/86400);
  return ageDays*bountyUsd(d)/(1+(Array.isArray(d.claims)?d.claims.length:0));
 }
+async function latestBountyId(chain){
+ const starts={base:1601,arbitrum:349,mainnet:54};let latest=starts[chain]||1,source="known recent id";
+ if(typeof chainRpc==="function"){
+  try{const{result}=await chainRpc(chain,"eth_call",[{to:chainInfo(chain).core,data:"0xa0d59787"},"latest"]);
+   const counter=Number(BigInt(result));
+   if(Number.isSafeInteger(counter)&&counter>0){latest=counter+chainInfo(chain).offset-1;source="PoidhV3 bounty counter"}}
+  catch(e){}
+ }
+ if(source!=="PoidhV3 bounty counter"){
+  for(let probe=0;probe<20;probe++){
+   try{const nxt=await fetchBountyData(chain,latest+1,{throwOnError:true});if(!nxt)break;latest++}
+   catch(e){if(/could not find|HTTP 404|HTTP 400/.test(errorText(e)))break;throw e}
+  }
+  source="bounded live probe";
+ }
+ return{latest,source};
+}
 $("huntBtn").onclick=async()=>{
  const btn=$("huntBtn"),out=$("huntOut"),skill=$("skill").value;
- btn.disabled=true;out.innerHTML="";$("huntMeta").textContent="discovering latest Base bounty id live…";
+ btn.disabled=true;out.innerHTML="";$("huntMeta").textContent="discovering latest Base, Arbitrum and Ethereum bounty ids live…";
  try{
-  let latest=1601,latestSource="known recent id";
-  if(typeof bountyCounterBase==="function"){
-   try{const counter=await bountyCounterBase();
-    if(Number.isInteger(counter)&&counter>0){latest=counter+986-1;latestSource="PoidhV3 bounty counter"}}
-   catch(e){}
-  }
-  if(latestSource!=="PoidhV3 bounty counter"){
-   for(let probe=0;probe<20;probe++){
-    try{const nxt=await fetchBountyData("base",latest+1,{throwOnError:true});if(!nxt)break;latest++}
-    catch(e){if(/could not find|HTTP 404|HTTP 400/.test(e.message))break;throw e}
-   }
-   latestSource="bounded live probe";
-  }
-  $("huntMeta").textContent=`latest Base #${latest} · scanning newest bounties…`;
-  let open=[],scannedTo=latest;
-  while(open.length<4&&scannedTo>Math.max(0,latest-80)){
-   const ids=[];for(let i=scannedTo;i>Math.max(0,scannedTo-20);i--)ids.push(i);
-   scannedTo-=20;
-   $("huntMeta").textContent=`scanning bounties #${ids[ids.length-1]}–#${ids[0]}…`;
-   const batch=await fetchManyBounties("base",ids);
-   open.push(...batch.filter(d=>d.acceptingClaims&&!d.winningClaim&&!d.isCanceled));
+  const chains=["base","arbitrum","mainnet"],latestBy={},open=[];
+  for(const chain of chains){
+   try{
+    const{latest,source}=await latestBountyId(chain);latestBy[chain]={latest,source};
+    $("huntMeta").textContent=`latest ${chain} #${latest} (${source}) · scanning newest bounties…`;
+    let scannedTo=latest,found=0;
+    while(found<4&&scannedTo>Math.max(0,latest-80)){
+     const ids=[];for(let i=scannedTo;i>Math.max(0,scannedTo-20);i--)ids.push(i);
+     scannedTo-=20;
+     const batch=await fetchManyBounties(chain,ids);
+     const fresh=batch.filter(d=>d.acceptingClaims&&!d.winningClaim&&!d.isCanceled);
+     fresh.forEach(d=>d._chain=chain);open.push(...fresh);found+=fresh.length;
+    }
+   }catch(e){latestBy[chain]={error:errorText(e)}}
   }
   const ranked=open.map(d=>({d,score:huntScore(d,skill)})).sort((a,b)=>b.score-a.score);
-  let html=`<div class="verdict">🧭 Next-bounty hunter (formula printed, nothing hidden): score = prize USD / (1 + claims) + min(2, skill keyword hits) × 0.5. Latest id #${latest} from ${latestSource}; scanned range read live.\n`;
-  if(!ranked.length)html+=`No open bounties found in the scanned range right now.\n`;
-  ranked.slice(0,4).forEach((x,i)=>{html+=`\n${i+1}. <a href="https://poidh.xyz/base/bounty/${encodeURIComponent(x.d.id)}" target="_blank" rel="noopener noreferrer">#${escapeHtml(x.d.id)} ${escapeHtml(cleanText(x.d.title).slice(0,70))}</a> · $${bountyUsd(x.d).toFixed(2)} · ${Array.isArray(x.d.claims)?x.d.claims.length:0} claims · score ${x.score.toFixed(2)}`});
+  const latestText=chains.map(c=>latestBy[c]?.latest?`${c} #${latestBy[c].latest}`:`${c} unavailable`).join(" · ");
+  let html=`<div class="verdict">🧭 Next-bounty hunter across Base, Arbitrum and Ethereum (formula printed, nothing hidden): score = prize USD / (1 + claims) + min(2, skill keyword hits) × 0.5. Latest ids: ${escapeHtml(latestText)}; scanned ranges read live.\n`;
+  if(!ranked.length)html+=`No open bounties found in the scanned ranges right now.\n`;
+  ranked.slice(0,6).forEach((x,i)=>{html+=`\n${i+1}. <a href="https://poidh.xyz/${escapeHtml(x.d._chain)}/bounty/${encodeURIComponent(x.d.id)}" target="_blank" rel="noopener noreferrer">${escapeHtml(x.d._chain)} #${escapeHtml(x.d.id)} ${escapeHtml(cleanText(x.d.title).slice(0,70))}</a> · $${bountyUsd(x.d).toFixed(2)} · ${Array.isArray(x.d.claims)?x.d.claims.length:0} claims · score ${x.score.toFixed(2)}`});
   html+=`</div>`;
   out.innerHTML=html;
   if(ranked.length>=2){
    $("huntMeta").textContent="ChatEVM dueling the top two on L1…";
    const day=new Date().toISOString().slice(0,10);
    const dv=await duel("base","hunt-"+day,{claimId:ranked[0].d.id,title:ranked[0].d.title},{claimId:ranked[1].d.id,title:ranked[1].d.title});
-   const champ=ranked.find(x=>x.d.id===dv.winner.claimId).d;
-   const pitch=`Pitch starter for poidh #${champ.id} "${cleanText(champ.title).slice(0,80)}": I will do exactly what the brief asks, with original proof only (pics or it didn't happen), and post the evidence publicly. ChatEVM blessing: "${dv.reply}" — https://poidh.xyz/base/bounty/${champ.id}`;
-   out.insertAdjacentHTML("beforeend",`<div class="verdict">⚔️ Hunter duel: “${escapeHtml(dv.prompt)}” → ChatEVM: “${escapeHtml(dv.reply)}” (${escapeHtml(dv.how)})\n🏆 Hunt champion: <a href="https://poidh.xyz/base/bounty/${escapeHtml(champ.id)}" target="_blank" rel="noopener noreferrer">#${escapeHtml(champ.id)} ${escapeHtml(cleanText(champ.title).slice(0,70))}</a> · blessing is the raw reply above, verbatim.\nL1 block ${dv.block} · sealed receipt ${dv.receipt}\n<button type="button" class="ghost" style="padding:4px 12px" id="pitchCopy">Copy pitch starter</button> <span class="meta" id="pitchMeta"></span></div>`);
+   const champ=(ranked.find(x=>x.d.id===dv.winner.claimId&&x.d.title===dv.winner.title)||ranked[0]).d;
+   const pitch=`Pitch starter for poidh ${champ._chain} #${champ.id} "${cleanText(champ.title).slice(0,80)}": I will do exactly what the brief asks, with original proof only (pics or it didn't happen), and post the evidence publicly. ChatEVM blessing: "${dv.reply}" — https://poidh.xyz/${champ._chain}/bounty/${champ.id}`;
+   out.insertAdjacentHTML("beforeend",`<div class="verdict">⚔️ Hunter duel: “${escapeHtml(dv.prompt)}” → ChatEVM: “${escapeHtml(dv.reply)}” (${escapeHtml(dv.how)})\n🏆 Hunt champion: <a href="https://poidh.xyz/${escapeHtml(champ._chain)}/bounty/${escapeHtml(champ.id)}" target="_blank" rel="noopener noreferrer">${escapeHtml(champ._chain)} #${escapeHtml(champ.id)} ${escapeHtml(cleanText(champ.title).slice(0,70))}</a> · blessing is the raw reply above, verbatim.\nL1 block ${dv.block} · sealed receipt ${dv.receipt}\n<button type="button" class="ghost" style="padding:4px 12px" id="pitchCopy">Copy pitch starter</button> <span class="meta" id="pitchMeta"></span></div>`);
    $("pitchCopy").onclick=async()=>{try{await navigator.clipboard.writeText(pitch);$("pitchMeta").textContent="✅ copied"}catch(e){prompt("Copy this pitch starter:",pitch)}};
   }
-  $("huntMeta").textContent="looking for a forgotten zero-claim bounty to rescue…";
+  $("huntMeta").textContent="looking for a forgotten zero-claim bounty to rescue on all three chains…";
   let rescue=open.filter(d=>(Array.isArray(d.claims)&&d.claims.length===0));
   if(!rescue.length){
-   const day=new Date().toISOString().slice(0,10);const rng=seededRand("rescue-"+day);
-   const sample=new Set();while(sample.size<12)sample.add(800+Math.floor(rng()*Math.max(1,latest-900)));
-   const older=await fetchManyBounties("base",[...sample]);
-   rescue=older.filter(d=>d.acceptingClaims&&!d.winningClaim&&!d.isCanceled&&(Array.isArray(d.claims)&&d.claims.length===0));
+   const day=new Date().toISOString().slice(0,10);
+   for(const chain of chains){
+    const latest=latestBy[chain]?.latest;if(!latest||latest<30)continue;
+    const rng=seededRand("rescue-"+chain+"-"+day);
+    const lo=Math.max(1,latest-900),hi=Math.max(lo+1,latest-20),sample=new Set();
+    while(sample.size<Math.min(8,hi-lo))sample.add(lo+Math.floor(rng()*(hi-lo)));
+    const older=await fetchManyBounties(chain,[...sample]);
+    older.forEach(d=>d._chain=chain);
+    rescue.push(...older.filter(d=>d.acceptingClaims&&!d.winningClaim&&!d.isCanceled&&(Array.isArray(d.claims)&&d.claims.length===0)));
+   }
   }
   if(rescue.length){
    const best=rescue.map(d=>({d,dust:dustScore(d)})).sort((a,b)=>b.dust-a.dust)[0];
    const age=Math.round(Math.max(0,(Date.now()/1000-Number(best.d.createdAt||0))/86400));
-   const post=`Rescuing a forgotten poidh bounty: #${best.d.id} "${cleanText(best.d.title).slice(0,80)}" — $${bountyUsd(best.d).toFixed(2)}, zero claims, waiting ${age} days. Pics or it didn't happen: https://poidh.xyz/base/bounty/${best.d.id}`;
-   out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 Forgotten-bounty rescue (dust score = age days × prize USD / (claims + 1), formula printed):\n<a href="https://poidh.xyz/base/bounty/${escapeHtml(best.d.id)}" target="_blank" rel="noopener noreferrer">#${escapeHtml(best.d.id)} ${escapeHtml(cleanText(best.d.title).slice(0,70))}</a> · $${bountyUsd(best.d).toFixed(2)} · 0 claims · ${age} days waiting · dust ${best.dust.toFixed(1)}\n<button type="button" class="ghost" style="padding:4px 12px" id="rescueCopy">Copy rescue post</button> <span class="meta" id="rescueMeta"></span></div>`);
+   const post=`Rescuing a forgotten poidh bounty: ${best.d._chain} #${best.d.id} "${cleanText(best.d.title).slice(0,80)}" — $${bountyUsd(best.d).toFixed(2)}, zero claims, waiting ${age} days. Pics or it didn't happen: https://poidh.xyz/${best.d._chain}/bounty/${best.d.id}`;
+   out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 Forgotten-bounty rescue across Base, Arbitrum and Ethereum (dust score = age days × prize USD / (claims + 1), formula printed):\n<a href="https://poidh.xyz/${escapeHtml(best.d._chain)}/bounty/${escapeHtml(best.d.id)}" target="_blank" rel="noopener noreferrer">${escapeHtml(best.d._chain)} #${escapeHtml(best.d.id)} ${escapeHtml(cleanText(best.d.title).slice(0,70))}</a> · $${bountyUsd(best.d).toFixed(2)} · 0 claims · ${age} days waiting · dust ${best.dust.toFixed(1)}\n<button type="button" class="ghost" style="padding:4px 12px" id="rescueCopy">Copy rescue post</button> <span class="meta" id="rescueMeta"></span></div>`);
    $("rescueCopy").onclick=async()=>{try{await navigator.clipboard.writeText(post);$("rescueMeta").textContent="✅ copied"}catch(e){prompt("Copy this rescue post:",post)}};
   }else{
-   out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 No zero-claim open bounty found in today's rescue sample — the graveyard is, for once, empty. Try again tomorrow (sample reseeds daily).</div>`);
+   out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 No zero-claim open bounty found in today's Base, Arbitrum and Ethereum rescue sample — the graveyard is, for once, empty. Try again tomorrow (sample reseeds daily).</div>`);
   }
-  $("huntMeta").textContent="done — live poidh data and live L1 duel";
- }catch(e){out.innerHTML=`<div class="verdict">⚠️ ${escapeHtml(e.message)}</div>`;$("huntMeta").textContent=""}
+  $("huntMeta").textContent="done — live poidh data on three chains and live L1 duel";
+ }catch(e){out.innerHTML=`<div class="verdict">⚠️ ${escapeHtml(errorText(e))}</div>`;$("huntMeta").textContent=""}
  btn.disabled=false;
 };
 $("critic").onclick=async()=>{

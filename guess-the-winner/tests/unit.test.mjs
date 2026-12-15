@@ -99,8 +99,10 @@ test("parseEthWei accepts .001 and rejects junk", () => {
 });
 
 test("distillPrompt keeps at most four short words", () => {
-  assert.equal(appApi.distillPrompt("Who wins this very long bounty today?"), "who wins this very");
-  assert.equal(appApi.distillPrompt("a I an extraordinarylongword"), "an extraordin");
+  assert.equal(appApi.distillPrompt("Who wins this very long bounty today?"), "Who wins this very");
+  assert.equal(appApi.distillPrompt("a I an extraordinarylongword"), "an extraordinar");
+  assert.equal(appApi.distillPrompt("Raja 123 wins room 101"), "Raja 123 wins room");
+  assert.equal(appApi.distillPrompt("José gpt-4 manga2"), "Jose gpt 4 manga2");
 });
 
 test("chain registry fixes mainnet contracts and offsets",()=>{
@@ -115,13 +117,13 @@ test("enhance bundle carries roster, court ask, verdict card",()=>{
 });
 
 const judgedSrc = readFileSync(new URL("../judged.js", import.meta.url), "utf8");
-const judgedApi = new Function("cleanText", `${["judgedCompleteness","judgedAtlasStats","judgedBenchmarkSummary"].map(n=>extract(n,judgedSrc)).join("\n")}\nreturn {judgedCompleteness,judgedAtlasStats,judgedBenchmarkSummary};`)(x=>String(x??"").replace(/https?:\/\/\S+/g,"").trim());
+const judgedApi = new Function("cleanText", `${["judgedCompleteness","judgedAtlasStatus","judgedAtlasStats","judgedBenchmarkSummary"].map(n=>extract(n,judgedSrc)).join("\n")}\nreturn {judgedCompleteness,judgedAtlasStats,judgedBenchmarkSummary};`)(x=>String(x??"").replace(/https?:\/\/\S+/g,"").trim());
 test("judged completeness counts present evidence fields",()=>{
  const r=judgedApi.judgedCompleteness({title:"x",description:"a sufficiently long description",priceUsd:2,claims:[{uri:"ipfs://x",description:"a sufficiently long claim description"}],issuerAddress:"0x1",onChainId:1,winningClaim:{claimId:2},acceptingClaims:false});
  assert.equal(r.percent,100);
 });
 test("judged atlas and benchmark summaries are exact",()=>{
- assert.deepEqual(judgedApi.judgedAtlasStats([{_chain:"base",claims:[1,2],acceptingClaims:true,priceUsd:1.25},{_chain:"arbitrum",claims:[1],winningClaim:{},priceUsd:2}]),{count:2,byChain:{base:1,arbitrum:1},claims:3,open:1,paid:1,prizeUsd:3.25,avgClaims:1.5});
+ assert.deepEqual(judgedApi.judgedAtlasStats([{_chain:"base",claims:[1,2],acceptingClaims:true,priceUsd:1.25},{_chain:"arbitrum",claims:[1],winningClaim:{},priceUsd:2}]),{count:2,byChain:{base:1,arbitrum:1},claims:3,open:1,paid:1,canceled:0,prizeUsd:3.25,avgClaims:1.5});
  assert.deepEqual(judgedApi.judgedBenchmarkSummary([{status:"done",agree:true,ms:100},{status:"done",agree:false,ms:300},{status:"failed"}]),{done:2,agree:1,accuracy:50,avgMs:200});
  assert.match(judgedSrc,/function judgedExtractUrls/);
 });
@@ -134,7 +136,7 @@ test("audit regressions: no literal template, object string, inline onerror",()=
  const all=["index.html","app.js","lab.js","enhance.js","judged.js"].map(f=>readFileSync(new URL("../"+f,import.meta.url),"utf8")).join("\n");
  assert.doesNotMatch(all,/textContent="[^"]*\$\{/);
  assert.doesNotMatch(all,/onerror="/);
- assert.match(all,/bpeEstimate\(v\)\?\.\est/);
+ assert.match(all,/Number\(b\.est\)/);
  assert.match(readFileSync(new URL("../vercel.json",import.meta.url),"utf8"),/script-src 'self'/);
  const long=api.dareTitleFor("word ".repeat(80).trim());
  assert.ok(long.endsWith('"')&&long.length<=200);
@@ -179,6 +181,28 @@ test("audit regressions: races, forge guards, SW and CSV",()=>{
  assert.match(lab,/walkCap=Math\.min\(112/);
  assert.match(judged,/\[=\+\\-@\\t\\r\]/);
  assert.doesNotMatch(judged,/window\.__judgedArena/);
- assert.match(sw,/guess-the-winner-v17/);
+ assert.match(sw,/guess-the-winner-v18/);
  assert.match(sw,/k\.startsWith\("guess-the-winner-"\)/);
+});
+
+test("8-bug regressions: markdown, links, atlas, cancel, rescue chains",()=>{
+ const app=readFileSync(new URL("../app.js",import.meta.url),"utf8");
+ const lab=readFileSync(new URL("../lab.js",import.meta.url),"utf8");
+ const judged=readFileSync(new URL("../judged.js",import.meta.url),"utf8");
+ const index=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+ const plainApi=new Function(`${["errorText","plainText"].map(n=>extract(n,appSrc)).join("\n")}\nreturn {errorText,plainText};`)();
+ assert.equal(plainApi.plainText("## **Task** [ChatEVM](https://chatevm.abxfs.app) - `code`"),"Task ChatEVM code");
+ assert.equal(plainApi.errorText({message:{x:1}}),'{"message":{"x":1}}');
+ assert.doesNotMatch(plainApi.errorText({}),/object Object/);
+ assert.match(app,/function claimLinksHtml/);
+ assert.match(judged,/claimLinksHtml\(c,"base",1601\)/);
+ assert.match(lab,/claimLinksHtml\(c,chain,id\)/);
+ assert.match(judged,/function judgedAtlasStatus/);
+ assert.match(judged,/state\.atlasErrors/);
+ assert.match(index,/\[hidden\]\{display:none!important\}/);
+ assert.match(lab,/Enter a bounty id or paste a poidh bounty URL\.";if\(_tc\)_tc\.hidden=true;return/);
+ assert.match(app,/rescue across Base, Arbitrum and Ethereum/);
+ assert.match(app,/latestBountyId\(chain\)/);
+ assert.doesNotMatch(lab,/forgePvTx"\)\.textContent=`/);
+ assert.match(judged,/error:errorText\(e\)/);
 });

@@ -18,10 +18,11 @@ function judgedCompleteness(d){
  const ok=rows.filter(r=>r[1]).length;
  return{rows,ok,total:rows.length,percent:Math.round(ok/rows.length*100)};
 }
+function judgedAtlasStatus(d){return d?.winningClaim?"paid":d?.isCanceled?"canceled":d?.acceptingClaims?"open":"closed"}
 function judgedAtlasStats(rows){
- const byChain={};let claims=0,open=0,paid=0,prize=0;
- for(const d of rows||[]){const c=d._chain||"unknown";byChain[c]=(byChain[c]||0)+1;claims+=Array.isArray(d.claims)?d.claims.length:0;if(d.acceptingClaims&&!d.winningClaim&&!d.isCanceled)open++;if(d.winningClaim)paid++;prize+=Number(d.priceUsd)||0}
- return{count:(rows||[]).length,byChain,claims,open,paid,prizeUsd:Math.round(prize*100)/100,avgClaims:rows?.length?Math.round(claims/rows.length*10)/10:0};
+ const byChain={};let claims=0,open=0,paid=0,canceled=0,prize=0;
+ for(const d of rows||[]){const c=d._chain||"unknown";byChain[c]=(byChain[c]||0)+1;claims+=Array.isArray(d.claims)?d.claims.length:0;const st=judgedAtlasStatus(d);if(st==="open")open++;else if(st==="paid")paid++;else if(st==="canceled")canceled++;prize+=Number(d.priceUsd)||0}
+ return{count:(rows||[]).length,byChain,claims,open,paid,canceled,prizeUsd:Math.round(prize*100)/100,avgClaims:rows?.length?Math.round(claims/rows.length*10)/10:0};
 }
 function judgedBenchmarkSummary(rows){
  const done=(rows||[]).filter(r=>r&&r.status==="done");
@@ -267,26 +268,31 @@ async function latestIds(chain,depth){
  return Array.from({length:depth},(_,i)=>latest-i).filter(x=>x>0);
 }
 el("judgedAtlasBtn").onclick=async()=>{
- const btn=el("judgedAtlasBtn");btn.disabled=true;state.atlas=[];
- const depth=Number(el("judgedAtlasDepth").value);
+ const btn=el("judgedAtlasBtn");btn.disabled=true;state.atlas=[];state.atlasErrors=[];
+ const depth=Number(el("judgedAtlasDepth").value),seen=new Set();
  try{
   for(const chain of["base","arbitrum","mainnet"]){
    el("judgedAtlasMeta").textContent="scanning "+chain+"…";
-   const ids=await latestIds(chain,depth);
-   const rows=await fetchManyBounties(chain,ids);
-   rows.forEach(d=>{d._chain=chain;state.atlas.push(d)});
+   try{
+    const ids=await latestIds(chain,depth);
+    const rows=await fetchManyBounties(chain,ids);
+    for(const d of rows){const k=chain+":"+d.id;if(seen.has(k))continue;seen.add(k);d._chain=chain;d.url="https://poidh.xyz/"+chain+"/bounty/"+d.id;state.atlas.push(d)}
+    if(rows.length<ids.length)state.atlasErrors.push(chain+": "+(ids.length-rows.length)+" of "+ids.length+" ids did not load");
+   }catch(e){state.atlasErrors.push(chain+": "+errorText(e))}
   }
   if(state.atlas.length)award("atlas","Atlas explorer");renderAtlas();
- }catch(e){el("judgedAtlasMeta").textContent="⚠️ "+e.message}
+ }catch(e){el("judgedAtlasMeta").textContent="⚠️ "+errorText(e)}
  btn.disabled=false;
 };
 function renderAtlas(){
  const q=el("judgedAtlasSearch").value.toLowerCase(),f=el("judgedAtlasFilter").value,sort=el("judgedAtlasSort").value;
- let rows=state.atlas.filter(d=>(!q||cleanText(d.title).toLowerCase().includes(q))&&(f==="all"||(f==="open"&&d.acceptingClaims&&!d.winningClaim)||(f==="paid"&&d.winningClaim)||(f==="zero"&&!(d.claims||[]).length)));
- rows.sort((a,b)=>sort==="claims"?(b.claims?.length||0)-(a.claims?.length||0):sort==="newest"?b.id-a.id:sort==="quiet"?(a.claims?.length||0)-(b.claims?.length||0):(Number(b.priceUsd)||0)-(Number(a.priceUsd)||0));
- const s=judgedAtlasStats(state.atlas);
- el("judgedAtlasMeta").textContent=`${s.count} bounties scanned · ${s.open} open · ${s.paid} paid · ${s.claims} claims · $${s.prizeUsd} listed prize · showing ${rows.length}`;
- el("judgedAtlasOut").innerHTML=`<div class="judged-scroll" tabindex="0" role="region" aria-label="Scrollable results table"><table class="judged-table"><thead><tr><th>Bounty</th><th>Prize</th><th>Claims</th><th>Status</th><th>Use it</th></tr></thead><tbody>${rows.slice(0,60).map(d=>`<tr><td><a href="https://poidh.xyz/${esc(d._chain)}/bounty/${esc(d.id)}" target="_blank" rel="noopener noreferrer">${esc(d._chain)} #${esc(d.id)}</a><br>${esc(cleanText(d.title).slice(0,80))}</td><td>$${(Number(d.priceUsd)||0).toFixed(2)}</td><td>${d.claims?.length||0}</td><td>${d.winningClaim?"🏆 paid":d.acceptingClaims?"🟢 open":"⚪ closed"}</td><td><button type="button" class="ghost" data-atlas-play="${esc(d._chain)}:${esc(d.id)}" ${d.winningClaim?"":"disabled"} aria-label="Play ${esc(d._chain)} bounty ${esc(d.id)}">Play</button> <button type="button" class="ghost" data-atlas-trib="${esc(d._chain)}:${esc(d.id)}" aria-label="Tribunal for ${esc(d._chain)} bounty ${esc(d.id)}">Tribunal</button> <button type="button" class="ghost" data-atlas-manga="${esc(d._chain)}:${esc(d.id)}" aria-label="Manga Court for ${esc(d._chain)} bounty ${esc(d.id)}">Manga</button></td></tr>`).join("")}</tbody></table></div>`;
+ let rows=state.atlas.filter(d=>(!q||cleanText(d.title).toLowerCase().includes(q))&&(f==="all"||(f==="zero"?!(d.claims||[]).length&&judgedAtlasStatus(d)==="open":judgedAtlasStatus(d)===f)));
+ rows.sort((a,b)=>sort==="claims"?(b.claims?.length||0)-(a.claims?.length||0):sort==="newest"?(Number(b.createdAt)||0)-(Number(a.createdAt)||0)||String(a._chain).localeCompare(String(b._chain))||b.id-a.id:sort==="quiet"?(a.claims?.length||0)-(b.claims?.length||0):(Number(b.priceUsd)||0)-(Number(a.priceUsd)||0));
+ const s=judgedAtlasStats(state.atlas),shown=rows.slice(0,60);
+ const perChain=["base","arbitrum","mainnet"].map(c=>c+" "+(s.byChain[c]||0)).join(" · ");
+ el("judgedAtlasMeta").textContent=`${s.count} bounties scanned (${perChain}) · ${s.open} open · ${s.paid} paid · ${s.canceled} canceled · ${s.claims} claims · $${s.prizeUsd} listed prize · showing ${shown.length} of ${rows.length} matching${state.atlasErrors?.length?" · partial: "+state.atlasErrors.join("; "):""}`;
+ const statusLabel=d=>{const st=judgedAtlasStatus(d);return st==="paid"?"🏆 paid":st==="open"?"🟢 open":st==="canceled"?"🚫 canceled":"⚪ closed"};
+ el("judgedAtlasOut").innerHTML=`<div class="judged-scroll" tabindex="0" role="region" aria-label="Scrollable results table"><table class="judged-table"><thead><tr><th>Bounty</th><th>Prize</th><th>Claims</th><th>Status</th><th>Use it</th></tr></thead><tbody>${shown.map(d=>`<tr><td><a href="https://poidh.xyz/${esc(d._chain)}/bounty/${esc(d.id)}" target="_blank" rel="noopener noreferrer">${esc(d._chain)} #${esc(d.id)}</a><br>${esc(cleanText(d.title).slice(0,80))}</td><td>$${(Number(d.priceUsd)||0).toFixed(2)}</td><td>${d.claims?.length||0}</td><td>${statusLabel(d)}</td><td><button type="button" class="ghost" data-atlas-play="${esc(d._chain)}:${esc(d.id)}" ${d.winningClaim?"":"disabled"} aria-label="Play ${esc(d._chain)} bounty ${esc(d.id)}">Play</button> <button type="button" class="ghost" data-atlas-trib="${esc(d._chain)}:${esc(d.id)}" aria-label="Tribunal for ${esc(d._chain)} bounty ${esc(d.id)}">Tribunal</button> <button type="button" class="ghost" data-atlas-manga="${esc(d._chain)}:${esc(d.id)}" aria-label="Manga Court for ${esc(d._chain)} bounty ${esc(d.id)}">Manga</button></td></tr>`).join("")}</tbody></table></div>`;
  el("judgedAtlasOut").querySelectorAll("[data-atlas-play]").forEach(b=>b.onclick=()=>{const[c,id]=b.dataset.atlasPlay.split(":");el("chain").value=c;el("bid").value=id;window.scrollTo({top:0,behavior:"smooth"});setTimeout(()=>el("custom").click(),350)});
  el("judgedAtlasOut").querySelectorAll("[data-atlas-trib]").forEach(b=>b.onclick=()=>{const[c,id]=b.dataset.atlasTrib.split(":");el("tribChain").value=c;el("tribId").value=id;el("tribBtn").scrollIntoView({behavior:"smooth"});setTimeout(()=>el("tribBtn").click(),400)});
  el("judgedAtlasOut").querySelectorAll("[data-atlas-manga]").forEach(b=>b.onclick=()=>{const[c,id]=b.dataset.atlasManga.split(":");el("mangaChain").value=c;el("mangaId").value=id;el("mangaLoad").scrollIntoView({behavior:"smooth"});setTimeout(()=>el("mangaLoad").click(),400)});
@@ -306,7 +312,7 @@ async function loadArena(){
 function renderArena(){
  const a=state.arena;if(!a)return;
  el("judgedArenaMeta").textContent=a.d.claims.length+" live claims · $"+(Number(a.d.priceUsd)||0).toFixed(2)+" · "+(a.d.acceptingClaims?"accepting":"closed");
- el("judgedArenaOut").innerHTML=`<div class="judged-grid">${a.d.claims.map(c=>{const urls=judgedExtractUrls((c.title||"")+" "+(c.description||""));return`<article class="judged-card arena-card" data-picked="${String(a.pick)===String(c.claimId)}"><h3>#${esc(c.claimId)} ${esc(displayTitle(c))}</h3><p>${esc(cleanText(c.description).length>180?cleanText(c.description).slice(0,180).replace(/\s+\S*$/,"")+"…":cleanText(c.description)||"No description text.")}</p><p class="meta">${esc(c.farcasterHandle||c.twitterHandle||(String(c.issuerAddress||"").length>14?String(c.issuerAddress).slice(0,6)+"…"+String(c.issuerAddress).slice(-4):c.issuerAddress||""))}</p><div class="row"><button type="button" class="ghost" data-arena-pick="${esc(c.claimId)}" aria-pressed="${String(a.pick)===String(c.claimId)}" aria-label="Predict claim ${esc(c.claimId)}">${String(a.pick)===String(c.claimId)?"★ Your prediction":"Predict this"}</button>${urls[0]?`<a class="ghost" href="${esc(urls[0])}" target="_blank" rel="noopener noreferrer">Evidence ↗</a>`:""}</div></article>`}).join("")}</div>${a.champion?`<div class="verdict">🤖 ChatEVM bracket champion: <b>#${esc(a.champion.claimId)} ${esc(displayTitle(a.champion))}</b> after ${a.duels.length} duels. ${a.pick?("Your prediction #"+esc(a.pick)+(String(a.pick)===String(a.champion.claimId)?" matches the model.":" differs from the model.")):""}</div>`:""}`;
+ el("judgedArenaOut").innerHTML=`<div class="judged-grid">${a.d.claims.map(c=>{const urls=judgedExtractUrls((c.title||"")+" "+(c.description||""));return`<article class="judged-card arena-card" data-picked="${String(a.pick)===String(c.claimId)}"><h3>#${esc(c.claimId)} ${esc(displayTitle(c))}</h3><p>${esc(cleanText(c.description).length>180?cleanText(c.description).slice(0,180).replace(/\s+\S*$/,"")+"…":cleanText(c.description)||"No description text.")}</p><p class="meta">${esc(c.farcasterHandle||c.twitterHandle||(String(c.issuerAddress||"").length>14?String(c.issuerAddress).slice(0,6)+"…"+String(c.issuerAddress).slice(-4):c.issuerAddress||""))}</p><div class="row"><button type="button" class="ghost" data-arena-pick="${esc(c.claimId)}" aria-pressed="${String(a.pick)===String(c.claimId)}" aria-label="Predict claim ${esc(c.claimId)}">${String(a.pick)===String(c.claimId)?"★ Your prediction":"Predict this"}</button>${claimLinksHtml(c,"base",1601)}</div></article>`}).join("")}</div>${a.champion?`<div class="verdict">🤖 ChatEVM bracket champion: <b>#${esc(a.champion.claimId)} ${esc(displayTitle(a.champion))}</b> after ${a.duels.length} duels. ${a.pick?("Your prediction #"+esc(a.pick)+(String(a.pick)===String(a.champion.claimId)?" matches the model.":" differs from the model.")):""}</div>`:""}`;
  el("judgedArenaOut").querySelectorAll("[data-arena-pick]").forEach(b=>b.onclick=()=>{state.arena.pick=b.dataset.arenaPick;store.set("gtw-1601-prediction",state.arena.pick);award("prediction","Rival predictor");renderArena();document.querySelector(`[data-arena-pick="${state.arena.pick}"]`)?.focus()});
 }
 el("judgedArenaLoad").onclick=async()=>{const b=el("judgedArenaLoad");b.disabled=true;try{await loadArena()}catch(e){el("judgedArenaMeta").textContent="⚠️ "+e.message}b.disabled=false};
@@ -358,27 +364,31 @@ el("judgedInspExport").onclick=()=>download("poidh-inspector-report.json",JSON.s
 
 function promptMeta(){
  const v=el("judgedPromptInput").value;const bytes=new TextEncoder().encode(v).length;
- let est="";try{est=" · BPE estimate "+(bpeEstimate(v)?.est??"?")+" tokens (labelled estimate)"}catch(e){}
+ let est="";try{const b=bpeEstimate(distillPrompt(v));const n=b&&typeof b==="object"?Number(b.est):NaN;est=" · BPE estimate "+(Number.isFinite(n)?n:"?")+" tokens (labelled estimate)"}catch(e){}
  el("judgedPromptMeta").textContent=bytes+"/160 bytes"+est+" · distilled: “"+distillPrompt(v)+"”";
 }
 el("judgedPromptTemplate").onchange=e=>{el("judgedPromptInput").value=e.target.value;promptMeta()};
 el("judgedPromptInput").addEventListener("input",promptMeta);promptMeta();
 let promptSeq=0;
 async function runPrompt(count){
- const raw=el("judgedPromptInput").value.trim();if(!raw)return;
+ const raw=el("judgedPromptInput").value.trim();if(!raw){el("judgedPromptMeta").textContent="type a prompt first — names and numbers are kept";return}
  const seq=++promptSeq,runs=[];
  el("judgedPromptBtn").disabled=true;el("judgedPrompt3").disabled=true;
  el("judgedPromptOut").innerHTML="<p class='meta'>asking Ethereum L1…</p>";
- for(let i=0;i<count;i++){
-  try{const v=await askModel(raw,"judged-prompt-studio:"+raw+":"+i+":"+new Date().toISOString().slice(0,10));runs.push(v)}
-  catch(e){runs.push({error:e.message,prompt:raw})}
-  if(seq!==promptSeq)return;
+ try{
+  for(let i=0;i<count;i++){
+   try{const v=await askModel(raw,"judged-prompt-studio:"+raw+":"+i+":"+new Date().toISOString().slice(0,10));
+    runs.push({prompt:String(v?.prompt??distillPrompt(raw)),read:String(v?.read??""),reply:String(v?.reply??""),block:v?.block??"latest",seed:String(v?.seed??""),receipt:String(v?.receipt??"")})}
+   catch(e){runs.push({error:errorText(e),prompt:distillPrompt(raw)})}
+   if(seq!==promptSeq)return;
+  }
+  state.promptRuns=runs;
+  el("judgedPromptOut").innerHTML=state.promptRuns.map((v,i)=>v.error?`<div class="verdict">⚠️ Seed ${i+1}: ${esc(v.error)}</div>`:`<div class="verdict">Seed ${i+1} · asked “${esc(v.prompt)}” · model read “${esc(v.read)}”\n<b>ChatEVM:</b> “${esc(v.reply)}”\nL1 block ${esc(v.block)} · seed 0x${esc(v.seed)} · receipt ${esc(v.receipt)}</div>`).join("")+`<div class="row"><button type="button" class="ghost" id="judgedPromptCopy">Copy replay bundle</button></div>`;
+  el("judgedPromptCopy").onclick=()=>copyText(JSON.stringify(state.promptRuns,null,2),el("judgedPromptMeta"));
+  if(state.promptRuns.some(v=>!v.error))award("prompt","Prompt studio");
+ }finally{
+  if(seq===promptSeq){el("judgedPromptBtn").disabled=false;el("judgedPrompt3").disabled=false}
  }
- state.promptRuns=runs;
- el("judgedPromptOut").innerHTML=state.promptRuns.map((v,i)=>v.error?`<div class="verdict">⚠️ Seed ${i+1}: ${esc(v.error)}</div>`:`<div class="verdict">Seed ${i+1} · asked “${esc(v.prompt)}” · model read “${esc(v.read)}”\n<b>ChatEVM:</b> “${esc(v.reply)}”\nL1 block ${esc(v.block)} · seed 0x${esc(v.seed)} · receipt ${esc(v.receipt)}</div>`).join("")+`<div class="row"><button type="button" class="ghost" id="judgedPromptCopy">Copy replay bundle</button></div>`;
- el("judgedPromptCopy").onclick=()=>copyText(JSON.stringify(state.promptRuns,null,2),el("judgedPromptMeta"));
- if(state.promptRuns.some(v=>!v.error))award("prompt","Prompt studio");
- el("judgedPromptBtn").disabled=false;el("judgedPrompt3").disabled=false;
 }
 el("judgedPromptBtn").onclick=()=>runPrompt(1);
 el("judgedPrompt3").onclick=()=>runPrompt(3);
