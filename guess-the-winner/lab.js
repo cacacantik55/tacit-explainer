@@ -27,19 +27,23 @@ $("tribBtn").onclick=async()=>{
  btn.disabled=true;document.querySelectorAll(".preset").forEach(b=>b.disabled=true);
  out.innerHTML="";meta.textContent="Loading bounty claims from poidh (retrying automatically if the network hiccups)…";
  try{
-  const d=await fetchBountyData(chain,id,{retries:3,timeout:15000,throwOnError:true});
+  const d=await fetchBountyData(chain,id,{retries:5,timeout:15000,throwOnError:true,allowStale:true});
   if(!Array.isArray(d.claims))throw new Error("poidh loaded "+chain+" #"+id+", but its claim list was missing. Try again in a moment.");
   if(!d.claims.length){meta.textContent="ℹ️ "+chain+" bounty #"+id+" loaded successfully, and it genuinely has 0 claims right now. Pick another bounty or a preset below.";return}
   let onchainCount=null;
   if(d.onChainId!=null&&CHAIN_RPCS[chain]){
+   // Parallel batches: the old one-by-one walk could stall the tribunal
+   // for a minute when an RPC was slow. First revert ends the walk.
    onchainCount=0;
-   for(let i=0;i<Math.min(60,d.claims.length+5);i++){
-    try{await chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0x34414835"+abiWord(d.onChainId)+abiWord(i)},"latest"]);onchainCount++}
-    catch(e){break}
+   const cap=Math.min(60,d.claims.length+5);let done=false;
+   for(let i=0;i<cap&&!done;i+=6){
+    const idx=Array.from({length:Math.min(6,cap-i)},(_,j)=>i+j);
+    const settled=await Promise.allSettled(idx.map(j=>chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0x34414835"+abiWord(d.onChainId)+abiWord(j)},"latest"])));
+    for(const x of settled){if(x.status==="fulfilled")onchainCount++;else{done=true;break}}
    }
   }
   const claims=d.claims.slice(0,18);
-  meta.textContent=`${d.claims.length} claims loaded${d.claims.length>claims.length?" (first 18 judged)":""} · contract bountyClaims walk found ${onchainCount===null?"not checked on this chain":onchainCount} · pinning one L1 block…`;
+  meta.textContent=`${d._staleAt?"⚠️ poidh fetch failed, showing last good copy from "+new Date(d._staleAt).toLocaleTimeString()+" · ":""}${d.claims.length} claims loaded${d.claims.length>claims.length?" (first 18 judged)":""} · contract bountyClaims walk found ${onchainCount===null?"not checked on this chain":onchainCount} · pinning one L1 block…`;
   const pinned=await fetchBlockInfo();
   const judged=[];let failed=0;
   for(let i=0;i<claims.length;i+=6){
@@ -208,7 +212,7 @@ $("forgeLabSend").onclick=async()=>{
 updateForgePreview();
 $("nftBtn").onclick=async()=>{
  const btn=$("nftBtn"),out=$("nftOut"),meta=$("nftMeta"),chain=$("nftChain").value,id=parseInt($("nftId").value,10);
- if(!Number.isInteger(id)||id<0){meta.textContent="Enter an on-chain claim token id.";return}
+ if(!Number.isInteger(id)||id<0){meta.textContent="Pick a claim from the finder above, or enter its on-chain token ID (example 5358 = the first #1601 claim). This is NOT the bounty number (1601) and NOT the big website claim number (10674).";return}
  btn.disabled=true;out.innerHTML="";meta.textContent="Reading claims("+id+") + tokenURI("+id+") on "+chain+"…";
  try{
   const claimRes=await chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0xa888c2cd"+abiWord(id)},"latest"]);
@@ -224,7 +228,7 @@ $("nftBtn").onclick=async()=>{
     else{try{const r=await fetchTimeout(uri,{},8000);const j=await r.json();let img=j.image||j.image_url||"";if(img.startsWith("ipfs://"))img="https://ipfs.io/ipfs/"+img.slice(7);if(/^https?:\/\//.test(img))media=img}catch(e){media=uri}}
    }
   }catch(e){}
-  meta.textContent=`Claim #${claim.id} on bounty (on-chain) #${claim.bountyId} · issuer ${claim.issuer}${claim.accepted?" · accepted 🏆":""}`;
+  meta.textContent=`On-chain claim token #${claim.id} · belongs to on-chain bounty #${claim.bountyId} · issuer ${claim.issuer}${claim.accepted?" · accepted 🏆":""}`;
   out.innerHTML=`<div class="ttl" style="font-weight:800">${escapeHtml(cleanText(claim.name).slice(0,90)||"Claim #"+id)}</div>
   <p class="meta">${escapeHtml(cleanText(claim.description).slice(0,300))}</p>
   ${media?`<img class="nftmedia" src="${escapeHtml(media)}" alt="claim media" referrerpolicy="no-referrer" onerror="this.remove()">`:'<p class="meta">🖼️ media could not be resolved from tokenURI</p>'}
@@ -251,6 +255,40 @@ $("nftBtn").onclick=async()=>{
  }catch(e){meta.textContent="⚠️ "+e.message}
  btn.disabled=false;
 };
+
+// NFT Critic finder: website claim numbers (10674) and bounty numbers
+// (1601) are NOT the on-chain token ID (5358). Walk bountyClaims on the
+// contract so users pick by title and never have to guess the mapping.
+async function nftLoadFinder(){
+ const chain=$("nftChain").value,bid=parseInt($("nftBountyId").value,10);
+ const sel=$("nftPick"),meta=$("nftMeta");
+ if(!Number.isInteger(bid)||bid<=0){meta.textContent="Enter a bounty number first (example 1601), then pick its claim.";return}
+ sel.innerHTML='<option value="">loading claims from contract…</option>';
+ meta.textContent="finding claim token IDs for "+chain+" bounty #"+bid+"…";
+ try{
+  const d=await fetchBountyData(chain,bid,{retries:5,timeout:15000,throwOnError:true,allowStale:true});
+  if(d.onChainId==null)throw new Error("that bounty has no on-chain id in poidh data");
+  const tokenIds=[];let done=false;
+  for(let i=0;i<60&&!done;i+=6){
+   const idx=Array.from({length:6},(_,j)=>i+j);
+   const settled=await Promise.allSettled(idx.map(j=>chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0x34414835"+abiWord(d.onChainId)+abiWord(j)},"latest"])));
+   for(const x of settled){if(x.status==="fulfilled")tokenIds.push(parseInt(x.value.result,16));else{done=true;break}}
+  }
+  if(!tokenIds.length){sel.innerHTML='<option value="">no on-chain claims yet</option>';meta.textContent="ℹ️ "+chain+" bounty #"+bid+" has no on-chain claims yet.";return}
+  const names=await Promise.all(tokenIds.map(async tid=>{
+   try{const r=await chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0xa888c2cd"+abiWord(tid)},"latest"]);
+    return decodeClaim(r.result).name}catch(e){return ""}
+  }));
+  sel.innerHTML=tokenIds.map((tid,i)=>`<option value="${tid}">token #${tid} · ${escapeHtml(cleanText(names[i]).slice(0,55)||"claim")}</option>`).join("");
+  $("nftId").value=tokenIds[tokenIds.length-1];sel.value=String(tokenIds[tokenIds.length-1]);
+  meta.textContent=`✅ ${tokenIds.length} claim token(s) found for ${chain} bounty #${bid} (on-chain bounty #${d.onChainId}). Pick one — token ID filled in for you.`;
+ }catch(e){sel.innerHTML='<option value="">finder failed — try again</option>';meta.textContent="⚠️ "+e.message}
+}
+$("nftFind").onclick=nftLoadFinder;
+$("nftPick").addEventListener("change",e=>{if(e.target.value)$("nftId").value=e.target.value});
+$("nftChain").addEventListener("change",()=>{$("nftPick").innerHTML='<option value="">load claims for this chain…</option>'});
+if(window.requestIdleCallback)requestIdleCallback(()=>nftLoadFinder(),{timeout:6000});
+else setTimeout(()=>nftLoadFinder(),2500);
 $("bpeInput").addEventListener("input",()=>{
  const raw=$("bpeInput").value,out=$("bpeOut");
  if(!raw.trim()){out.innerHTML="";return}
@@ -679,13 +717,13 @@ async function mangaLoadDefendants(){
  $("mangaLoad").disabled=true;$("mangaTry").disabled=true;
  $("mangaMeta").textContent="loading defendants from poidh (retrying automatically if needed)…";
  try{
-  const d=await fetchBountyData(chain,id,{retries:3,timeout:15000,throwOnError:true});
+  const d=await fetchBountyData(chain,id,{retries:5,timeout:15000,throwOnError:true,allowStale:true});
   if(seq!==mangaLoadSeq)return null;
   if(!Array.isArray(d.claims))throw new Error("poidh loaded the bounty, but its claim list was missing. Try again.");
   if(!d.claims.length){mangaData=null;$("mangaClaim").innerHTML='<option value="">No claims on this bounty yet</option>';$("mangaMeta").textContent="ℹ️ "+chain+" bounty #"+id+" loaded successfully, but it genuinely has 0 claims. Manga Court needs a claim to put on trial.";return null}
   mangaData={chain,id,d};
   $("mangaClaim").innerHTML=d.claims.map((c,i)=>`<option value="${i}">#${c.claimId} ${escapeHtml(displayTitle(c).slice(0,60))}</option>`).join("");
-  $("mangaMeta").textContent=`✅ ${d.claims.length} defendants loaded from ${chain} #${id}. Pick one, then unseal.`;
+  $("mangaMeta").textContent=`${d._staleAt?"⚠️ poidh fetch failed, last good copy from "+new Date(d._staleAt).toLocaleTimeString()+" · ":"✅ "}${d.claims.length} defendants loaded from ${chain} #${id}. Pick one, then unseal.`;
   return mangaData;
  }catch(e){
   if(seq===mangaLoadSeq){mangaData=null;$("mangaMeta").textContent="⚠️ "+e.message}
@@ -695,6 +733,36 @@ async function mangaLoadDefendants(){
  }
 }
 $("mangaLoad").onclick=mangaLoadDefendants;
+async function probeUrl(url,ms=7000){
+ // Returns {state:"ok"|"broken"|"unknown",status}. A link only counts as
+ // evidence when it actually answers; CORS-blocked hosts are "unknown",
+ // never silently scored as working (the old checklist gave 6/6 on
+ // presence alone, even for 404 links).
+ try{
+  const r=await fetchTimeout(url,{method:"GET",cache:"no-store",referrerPolicy:"strict-origin-when-cross-origin"},ms);
+  try{if(r.body)r.body.cancel()}catch(e){}
+  if(r.ok)return{state:"ok",status:r.status};
+  if(r.status===404||r.status===410)return{state:"broken",status:r.status};
+  return{state:"unknown",status:r.status};
+ }catch(e){return{state:"unknown",status:0}}
+}
+async function probeGithub(url){
+ const m=String(url).match(/github\.com\/([^/\s)]+)\/([^/\s)#?]+)/i);
+ if(!m)return{state:"broken",status:0};
+ const repo=m[2].replace(/\.git$/,"");
+ try{
+  const r=await fetchTimeout("https://api.github.com/repos/"+m[1]+"/"+repo,{headers:{accept:"application/vnd.github+json"}},7000);
+  if(r.ok)return{state:"ok",status:r.status};
+  if(r.status===404)return{state:"broken",status:404};
+  return{state:"unknown",status:r.status};
+ }catch(e){return{state:"unknown",status:0}}
+}
+function pickLiveUrl(urls){
+ const clean=urls.map(u=>u.replace(/[),.;\]]+$/,""));
+ return clean.find(u=>!/github\.com|poidh\.xyz|chatevm\.abxfs\.app|etherscan\.io|basescan\.org/i.test(u)
+  &&!/\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i.test(u)
+  &&!/(og|screenshot|claim)[^/]*\.(png|jpe?g|svg)/i.test(u))||"";
+}
 $("mangaTry").onclick=async()=>{
  const chainNow=normalizePoidhChain($("mangaChain").value),idNow=parseInt($("mangaId").value,10);
  if(!mangaData||mangaData.chain!==chainNow||mangaData.id!==idNow){
@@ -705,33 +773,76 @@ $("mangaTry").onclick=async()=>{
  const c=d.claims[Number.isInteger(selected)?selected:0];
  if(!c){$("mangaMeta").textContent="⚠️ Pick a defendant claim first.";return}
  const desc=String(c.description||"");
- const evidenceText=[c.title,desc,c.uri].filter(Boolean).join("\n");
+ const evidenceText=[c.title,desc].filter(Boolean).join("\n");
  const urls=[...evidenceText.matchAll(/https?:\/\/[^\s<>"']+/g)].map(x=>x[0].replace(/[),.;\]]+$/,""));
- const live=urls.find(u=>!/github\.com|poidh\.xyz|chatevm\.abxfs\.app/i.test(u))||"";
- const checks=[
-  ["live app link",!!live],
-  ["GitHub repo",/github\.com\/[^\s)]+\/[^\s)]+/i.test(evidenceText)],
-  ["OG image",/og\.png|og:image|twitter:image|custom og|open graph/i.test(evidenceText)],
-  ["ChatEVM credit",/chatevm/i.test(evidenceText)],
-  ["poidh credit",/poidh/i.test(evidenceText)],
-  ["proof image",!!c.uri]
- ];
- const score=checks.filter(x=>x[1]).length;
+ const live=pickLiveUrl(urls);
+ const repoUrl=urls.find(u=>/github\.com\/[^/\s)]+\/[^/\s)]+/i.test(u))||"";
+ const ogUrl=urls.find(u=>/og[^/\s]*\.(png|jpe?g|svg)(\?|$)/i.test(u))||"";
  $("mangaTry").disabled=true;
- $("mangaMeta").textContent="💼 briefcase unsealed — ChatEVM testifying on L1…";
+ $("mangaMeta").textContent="💼 briefcase unsealed — verifying every evidence link for real (not just checking it exists)…";
  try{
-  const v=await askModel(displayTitle(c),"guess-the-winner-manga:"+chain+":"+id+":"+c.claimId);
-  const ruling=score>=5?"NOT GUILTY of being boring":score>=3?"GUILTY of minor paperwork crimes":"GUILTY — evidence missing";
-  const shareText=`Manga Court verdict on poidh #${id} claim #${c.claimId}: ${ruling}. ChatEVM said "${v.reply}"`;
   const img=await resolveImage(c).catch(()=>null);
+  const [liveProbe,repoProbe,ogProbe]=await Promise.all([
+   live?probeUrl(live):Promise.resolve({state:"broken",status:0}),
+   repoUrl?probeGithub(repoUrl):Promise.resolve({state:"broken",status:0}),
+   (async()=>{
+     const cands=ogUrl?[ogUrl]:live?[new URL("og.png",live.endsWith("/")?live:live+"/").href,new URL("/og.png",live).href]:[];
+     let last={state:"broken",status:0};
+     for(const u of [...new Set(cands)]){
+       const pr=await probeUrl(u);
+       if(pr.state==="ok")return pr;
+       if(pr.state==="unknown"&&await probeImage(u))return{state:"ok",status:200};
+       last=pr;
+     }
+     // No explicit OG link and guessed paths 404: that is evidence the
+     // usual OG location is missing, but a custom path could exist.
+     return ogUrl?last:{state:last.status===404?"unknown":"broken",status:last.status};
+   })()
+  ]);
+  const creditChat=urls.some(u=>/chatevm\.abxfs\.app/i.test(u))?{state:"ok",note:"link in claim"}
+    :/chatevm/i.test(evidenceText)?{state:"unknown",note:"mentioned, no link"}:{state:"broken",note:"missing"};
+  const creditPoidh=urls.some(u=>/poidh\.xyz/i.test(u))?{state:"ok",note:"link in claim"}
+    :/poidh/i.test(evidenceText)?{state:"unknown",note:"mentioned, no link"}:{state:"broken",note:"missing"};
+  const checks=[
+   ["live app link",liveProbe,live||"no live URL in claim"],
+   ["GitHub repo",repoProbe,repoUrl||"no repo link in claim"],
+   ["OG image",ogProbe,ogUrl||(live?new URL("og.png",live.endsWith("/")?live:live+"/").href+" (guessed path, no explicit OG link)":"no OG link in claim")],
+   ["ChatEVM credit",creditChat,creditChat.note],
+   ["poidh credit",creditPoidh,creditPoidh.note],
+   ["proof image",{state:img?"ok":"broken",status:img?200:404},img?"photo loads":"photo host dead / missing"]
+  ];
+  const score=checks.filter(x=>x[1].state==="ok").length;
+  const unknown=checks.filter(x=>x[1].state==="unknown").length;
+  const icon=s=>s==="ok"?"✅":s==="broken"?"❌":"⚠️";
+  $("mangaMeta").textContent="evidence verified ("+score+" ok"+(unknown?", "+unknown+" unverifiable from browser":"")+") — ChatEVM testifying on L1…";
+  const v=await askModel(displayTitle(c),"guess-the-winner-manga:"+chain+":"+id+":"+c.claimId);
+  const ruling=score>=5?"NOT GUILTY of being boring":score>=3?"GUILTY of minor paperwork crimes":"GUILTY — evidence missing or broken";
+  const shareText=`Manga Court verdict on poidh #${id} claim #${c.claimId}: ${ruling} (evidence ${score}/6 verified). ChatEVM said "${v.reply}"`;
   $("mangaOut").innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px">
 <div class="lens"><div class="who">📖 Panel 1 · Defendant</div><div style="font-size:34px">🧑‍⚖️</div><b>${escapeHtml(displayTitle(c).slice(0,70))}</b><div class="meta">claim #${c.claimId} · ${escapeHtml(c.farcasterHandle||c.twitterHandle||c.issuerAddress||"")}</div>${img?`<img class="nftmedia" src="${escapeHtml(img)}" alt="proof" referrerpolicy="no-referrer" onerror="this.remove()">`:'<div class="meta">Proof image could not be loaded.</div>'}</div>
-<div class="lens"><div class="who">💼 Panel 2 · Evidence</div>${checks.map(x=>`<div>${x[1]?"✅":"❌"} ${x[0]}</div>`).join("")}<div class="bar"><i style="width:${score/checks.length*100}%"></i></div><div class="meta">Evidence Duel Meter ${score}/${checks.length} (checklist printed, not model wisdom)</div></div>
-<div class="lens"><div class="who">📺 Panel 3 · Retro TV</div>${live?`<iframe title="Live app preview" src="${escapeHtml(live)}" sandbox="allow-scripts allow-forms allow-popups" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:180px;border:2px solid #888;border-radius:8px;background:#000"></iframe><div class="meta">If the preview stays blank, the site blocks embedding. <a href="${escapeHtml(live)}" target="_blank" rel="noopener">Open live app ↗</a></div>`:'<div class="meta">No live URL extracted from claim.</div>'}</div>
+<div class="lens"><div class="who">💼 Panel 2 · Evidence (links actually fetched)</div>${checks.map(x=>`<div>${icon(x[1].state)} ${x[0]} <span class="meta">${x[1].state==="ok"?"verified"+(x[1].status?" HTTP "+x[1].status:""):x[1].state==="broken"?"broken/missing"+(x[1].status?" HTTP "+x[1].status:""):"not counted — unverifiable from browser"} · ${escapeHtml(String(x[2]).slice(0,90))}</span></div>`).join("")}<div class="bar"><i style="width:${score/checks.length*100}%"></i></div><div class="meta">Evidence Duel Meter ${score}/${checks.length} verified${unknown?" · "+unknown+" unverifiable, not counted":""} (checklist printed, not model wisdom)</div></div>
+<div class="lens"><div class="who">📺 Panel 3 · Retro TV</div><div style="position:relative;background:#000;border:2px solid #888;border-radius:8px;overflow:hidden;min-height:180px">
+${img?`<img src="${escapeHtml(img)}" alt="claim proof preview" loading="eager" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<div class=&quot;meta&quot; style=&quot;padding:16px&quot;>Proof image failed to render here — open the live app link below.</div>\'" style="width:100%;height:180px;object-fit:cover;display:block;opacity:.92">`:'<div class="meta" style="padding:16px">No proof image to preview.</div>'}
+<div id="mangaTvSlot"></div></div>
+<div class="meta" style="margin-top:6px">TV shows the claim proof first so it is never blank. ${live?`Live app: <a href="${escapeHtml(live)}" target="_blank" rel="noopener">${escapeHtml(live.replace(/^https?:\/\//,"").slice(0,60))} ↗</a> · status ${liveProbe.state}${liveProbe.status?" HTTP "+liveProbe.status:""}`:"No live URL extracted from claim."}</div>
+${live?`<div class="row" style="margin-top:6px"><button class="ghost" id="mangaTvLoad" style="padding:6px 14px">▶ Load live preview in TV</button></div><div class="meta" id="mangaTvMeta">Some sites block embedding (X-Frame-Options/CSP); if the TV stays blank after loading, open the live app link instead.</div>`:""}</div>
 <div class="lens"><div class="who">🔨 Panel 4 · Ruling</div><div class="say">“${escapeHtml(v.reply)}”</div><div class="meta">asked “${escapeHtml(v.prompt)}” · L1 block ${v.block} · seed 0x${v.seed.slice(0,10)}…</div><b>${ruling}</b><div class="row" style="margin-top:8px"><button class="ghost" id="mangaReask">RE-ASK L1</button><button class="ghost" id="mangaCast">Copy cast call</button></div><div class="row" style="margin-top:8px"><a target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(shareText)}">Share verdict to X ↗</a><a target="_blank" rel="noopener" href="https://warpcast.com/~/compose?text=${encodeURIComponent(shareText)}">Share to Farcaster ↗</a></div><div class="meta">Human voters decide the real winner.</div></div></div>`;
+  const tvBtn=$("mangaTvLoad");
+  if(tvBtn)tvBtn.onclick=()=>{
+   tvBtn.disabled=true;$("mangaTvMeta").textContent="loading live preview…";
+   const frame=document.createElement("iframe");
+   frame.title="Live app preview";frame.src=live;
+   frame.setAttribute("sandbox","allow-scripts allow-same-origin allow-forms allow-popups");
+   frame.referrerPolicy="strict-origin-when-cross-origin";
+   frame.style.cssText="position:absolute;inset:0;width:100%;height:100%;border:0;background:#000";
+   let loaded=false;
+   frame.onload=()=>{loaded=true;$("mangaTvMeta").textContent="preview loaded — if it looks blank, the site blocks embedding; use the live app link."};
+   setTimeout(()=>{if(!loaded)$("mangaTvMeta").textContent="preview is taking long / may be blocked — proof image stays underneath, or open the live app link."},8000);
+   $("mangaTvSlot").appendChild(frame);
+  };
   $("mangaReask").onclick=()=>$("mangaTry").click();
   $("mangaCast").onclick=async()=>{const cmd=`cast call ${FRONTDOOR} ${replayCalldata(v.seed,v.prompt)} --rpc-url https://ethereum.publicnode.com`;try{await navigator.clipboard.writeText(cmd);$("mangaMeta").textContent="✅ cast call copied"}catch(e){prompt("Copy cast call:",cmd)}};
-  $("mangaMeta").textContent="🔨 gavel down — verdict card ready to share";
+  $("mangaMeta").textContent="🔨 gavel down — evidence "+score+"/6 verified, verdict card ready to share";
  }catch(e){$("mangaMeta").textContent="⚠️ Manga Court could not finish: "+e.message}
  $("mangaTry").disabled=false;
 };

@@ -648,28 +648,53 @@ async function fetchManyBounties(chain,ids){
  return out;
 }
 function normalizePoidhChain(chain){return chain==="ethereum"?"mainnet":chain}
+const _bountyInflight=new Map();
+function bountyCacheKey(chain,id){return "gtw-bounty-"+chain+"-"+id}
+function readBountyStale(chain,id){
+ try{const raw=localStorage.getItem(bountyCacheKey(chain,id));if(!raw)return null;
+  const x=JSON.parse(raw);if(!x||!x.data||x.data.id==null)return null;
+  x.data._staleAt=x.at;return x.data}catch(e){return null}
+}
+function writeBountyStale(chain,id,d){
+ try{const copy={...d};delete copy._staleAt;
+  localStorage.setItem(bountyCacheKey(chain,id),JSON.stringify({at:Date.now(),data:copy}))}catch(e){}
+}
 async function fetchBountyData(chain,id,opts={}){
  chain=normalizePoidhChain(chain);
- const retries=opts.retries??1, timeout=opts.timeout??12000;
- let last=null;
- for(let attempt=0;attempt<=retries;attempt++){
-  try{
-   const r=await fetchTimeout(`https://poidh.xyz/${chain}/bounty/${id}/data`,{cache:"no-store"},timeout);
-   if(r.status===404||r.status===400){
-    if(opts.throwOnError)throw new Error("poidh could not find "+chain+" bounty #"+id+" (HTTP "+r.status+"). Check the chain and id.");
-    return null;
+ const key=chain+"/"+id;
+ if(_bountyInflight.has(key))return _bountyInflight.get(key);
+ const p=(async()=>{
+  const retries=opts.retries??1, timeout=opts.timeout??12000;
+  const hosts=["https://poidh.xyz","https://www.poidh.xyz"];
+  let last=null,notFound=false;
+  for(let attempt=0;attempt<=retries;attempt++){
+   const host=hosts[attempt%hosts.length];
+   try{
+    const r=await fetchTimeout(`${host}/${chain}/bounty/${id}/data`,{cache:"no-store",headers:{accept:"application/json"}},timeout);
+    if(r.status===404||r.status===400){notFound=true;throw new Error("poidh could not find "+chain+" bounty #"+id+" (HTTP "+r.status+"). Check the chain and id.")}
+    if(!r.ok)throw new Error("poidh returned HTTP "+r.status);
+    const d=await r.json();
+    if(!d||d.id==null||!Array.isArray(d.claims))throw new Error("poidh returned incomplete bounty data");
+    writeBountyStale(chain,id,d);
+    return d;
+   }catch(e){
+    last=e;
+    if(notFound)break;
+    if(attempt<retries)await new Promise(r=>setTimeout(r,Math.min(4000,500*Math.pow(1.8,attempt))+Math.random()*350));
    }
-   if(!r.ok)throw new Error("poidh returned HTTP "+r.status);
-   const d=await r.json();
-   if(!d||d.id==null)throw new Error("poidh returned incomplete bounty data");
-   return d;
-  }catch(e){
-   last=e;
-   if(attempt<retries)await new Promise(r=>setTimeout(r,450*(attempt+1)));
   }
- }
- if(opts.throwOnError)throw new Error("Could not load "+chain+" bounty #"+id+" from poidh after "+(retries+1)+" tries ("+(last?.name==="AbortError"?"timeout":last?.message||"network error")+"). This is a loading failure, not proof that the bounty has no claims. Try again.");
- return null;
+  if(notFound){
+   if(opts.throwOnError)throw last;
+   return null;
+  }
+  const stale=opts.allowStale?readBountyStale(chain,id):null;
+  if(stale)return stale;
+  if(opts.throwOnError)throw new Error("Could not load "+chain+" bounty #"+id+" from poidh after "+(retries+1)+" tries across poidh.xyz and www.poidh.xyz ("+(last?.name==="AbortError"?"timeout":last?.message||"network error")+"). This is a loading failure, not proof that the bounty has no claims. Wait a few seconds and try again.");
+  return null;
+ })();
+ _bountyInflight.set(key,p);
+ p.finally(()=>_bountyInflight.delete(key)).catch(()=>{});
+ return p;
 }
 const SKILL_WORDS={photo:["photo","pic","picture","image","selfie","screenshot"],build:["build","app","website","code","contract","deploy","game"],video:["video","clip","record","film"],writing:["write","story","essay","poem","idea","name"],fun:["fun","meme","funny","challenge","dance","sing"]};
 function bountyUsd(d){return Number(d.priceUsd)||0}
@@ -762,3 +787,41 @@ $("critic").onclick=async()=>{
  box.scrollIntoView({behavior:"smooth",block:"center"});
 };
 
+
+
+// Animated Christmas snow (canvas, like poidh's seasonal overlay):
+// visible falling flakes with sway, pointer-events none, pauses when the
+// tab is hidden, respects reduced-motion and data-saver.
+(function initSnow(){
+ const canvas=document.getElementById("snow");if(!canvas)return;
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const saver=navigator.connection&&navigator.connection.saveData;
+ if(reduced||saver){canvas.remove();return}
+ const ctx=canvas.getContext("2d");let W=0,H=0,flakes=[],raf=0,last=0;
+ function resize(){
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;
+  canvas.style.width=W+"px";canvas.style.height=H+"px";ctx.setTransform(dpr,0,0,dpr,0,0);
+  const n=Math.max(45,Math.min(130,Math.round(W*H/14000)));
+  flakes=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,r:.8+Math.random()*2.6,
+   vy:22+Math.random()*55,phase:Math.random()*Math.PI*2,sway:8+Math.random()*24,
+   o:.35+Math.random()*.65}));
+ }
+ function frame(t){
+  raf=requestAnimationFrame(frame);
+  const dt=Math.min(.05,(t-last)/1000||.016);last=t;
+  ctx.clearRect(0,0,W,H);
+  for(const f of flakes){
+   f.y+=f.vy*dt;f.phase+=dt*1.4;f.x+=Math.sin(f.phase)*f.sway*dt;
+   if(f.y>H+6){f.y=-6;f.x=Math.random()*W}
+   if(f.x>W+6)f.x=-6;if(f.x<-6)f.x=W+6;
+   ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);
+   ctx.fillStyle="rgba(255,255,255,"+f.o+")";ctx.fill();
+  }
+ }
+ function start(){if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
+ function stop(){cancelAnimationFrame(raf);raf=0;ctx.clearRect(0,0,W,H)}
+ resize();addEventListener("resize",resize);
+ document.addEventListener("visibilitychange",()=>document.hidden?stop():start());
+ start();
+})();
