@@ -403,6 +403,7 @@ function scrollGameIfNeeded(){
  const r=g.getBoundingClientRect();
  if(r.top<0||r.top>innerHeight*.65)g.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});
 }
+function revealEl(el){let d=el&&el.closest?el.closest("details"):null;while(d){d.open=true;d=d.parentElement?d.parentElement.closest("details"):null}return el}
 function goHome(){
  // Universal exit for every flow: game, Lab, dare, manga, forge and
  // challenge links. An unfinished match is autosaved first so Resume

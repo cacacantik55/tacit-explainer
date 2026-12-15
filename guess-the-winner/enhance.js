@@ -55,7 +55,7 @@ $id("mangaCardBtn").onclick=()=>{
 // Deep link #court=chain/bounty/claim
 async function courtFromLink(){const m=location.hash.match(/^#court=(base|arbitrum|mainnet)\/(\d+)\/(\d+)$/);if(!m)return;
  $id("mangaChain").value=m[1];$id("mangaId").value=m[2];await mangaLoadDefendants();
- const i=mangaData?.d.claims.findIndex(c=>String(c.claimId)===m[3]);if(i>=0){$id("mangaClaim").value=i;renderMangaRoster();document.getElementById("mangaLab").scrollIntoView();$id("mangaMeta").textContent="Deep link loaded the defendant. Tap Unseal / try claim to verify evidence links."}
+ const i=mangaData?.d.claims.findIndex(c=>String(c.claimId)===m[3]);if(i>=0){$id("mangaClaim").value=i;renderMangaRoster();revealEl(document.getElementById("mangaLab"));document.getElementById("mangaLab").scrollIntoView();$id("mangaMeta").textContent="Deep link loaded the defendant. Tap Unseal / try claim to verify evidence links."}
 }
 courtFromLink();window.addEventListener("hashchange",courtFromLink);
 // Dare board filter

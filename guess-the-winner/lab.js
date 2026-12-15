@@ -645,7 +645,7 @@ $("darePrompt").addEventListener("input",dareByteCount);dareByteCount();
 document.querySelectorAll(".dareChip").forEach(c=>c.onclick=()=>{$("darePrompt").value=c.textContent;dareByteCount();drawDare(c.textContent).catch(()=>{})});
 $("dareBtn").onclick=()=>drawDare($("darePrompt").value.trim()||"give me a dare").catch(()=>{});
 const heroDareBtn=document.getElementById("heroDare");
-if(heroDareBtn)heroDareBtn.onclick=()=>{document.getElementById("dareLab").scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});drawDare($("darePrompt").value.trim()||"give me a dare").catch(()=>{})};
+if(heroDareBtn)heroDareBtn.onclick=()=>{revealEl(document.getElementById("dareLab"));document.getElementById("dareLab").scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});drawDare($("darePrompt").value.trim()||"give me a dare").catch(()=>{})};
 $("darePrompt").addEventListener("keydown",e=>{if(e.key==="Enter")$("dareBtn").click()});
 $("seqBtn").onclick=async()=>{
  const chain=$("seqChain").value,id=strictId($("seqId").value);
@@ -823,7 +823,7 @@ async function dareFromLink(){
    const prompt=hexToText(m[1].slice(2));
    const[a,blk]=await Promise.all([replayFrontDoor(prompt,m[2].toLowerCase()),fetchBlockInfo().then(x=>x.block).catch(()=>null)]);
    $("darePrompt").value=prompt;dareByteCount();
-   document.getElementById("dareLab").scrollIntoView({block:"start"});showDareTicket({...a,prompt,promptHex:m[1].toLowerCase(),seed:m[2].toLowerCase(),block:blk,replayed:true,
+   revealEl(document.getElementById("dareLab"));document.getElementById("dareLab").scrollIntoView({block:"start"});showDareTicket({...a,prompt,promptHex:m[1].toLowerCase(),seed:m[2].toLowerCase(),block:blk,replayed:true,
     sequel:m[3]&&Number(m[3])<=1000000000?{websiteId:Number(m[3]),claimName:prompt}:null},"Shared dare, rewritten by ChatEVM just now");
    $("dareMeta").textContent="";
   }catch(e){$("dareMeta").textContent="⚠️ Could not recompute the shared dare: "+e.message}
@@ -840,7 +840,7 @@ async function dareFromLink(){
   }catch(e){$("dareMeta").textContent="⚠️ dare replay: "+e.message}
  }
 }
-dareFromLink();window.addEventListener("hashchange",()=>{if(/^#(d|v)=/.test(location.hash)){document.getElementById("dareLab").scrollIntoView({block:"start"});dareFromLink()}});
+dareFromLink();window.addEventListener("hashchange",()=>{if(/^#(d|v)=/.test(location.hash)){revealEl(document.getElementById("dareLab"));document.getElementById("dareLab").scrollIntoView({block:"start"});dareFromLink()}});
 
 let mangaData=null,mangaLoadSeq=0,mangaTrySeq=0;
 function mangaInvalidate(){

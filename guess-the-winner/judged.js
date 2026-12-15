@@ -83,7 +83,7 @@ style.textContent=`
 .judged-card h3{margin:0 0 8px}.judged-card p{color:var(--muted,#c3d4bf);line-height:1.45}
 .judged-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}.judged-table th,.judged-table td{border-bottom:1px solid rgba(255,255,255,.12);padding:9px;text-align:left;vertical-align:top}
 .judged-scroll{overflow:auto}.judged-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}.judged-kpis>*{min-width:0;overflow-wrap:anywhere}
-.judged-kpi{background:rgba(0,0,0,.22);border-radius:16px;padding:12px}.judged-kpi b{display:block;font-size:24px;color:var(--acc)}
+.judged-kpi{background:rgba(0,0,0,.22);border-radius:14px;padding:9px 12px}.judged-kpi b{display:block;font-size:18px;color:var(--acc)}
 .judged details{margin-top:12px}.judged summary{cursor:pointer;font-weight:800}
 body.judged-large{font-size:19px}body.judged-large button,body.judged-large input,body.judged-large select{font-size:18px}
 body.judged-contrast{--muted:#ffffff;--line:rgba(255,255,255,.55)}body.judged-contrast .meta{color:#fff}
@@ -95,23 +95,24 @@ document.head.appendChild(style);
 const section=document.createElement("section");
 section.className="panel judged";section.id="judgedArena";
 section.innerHTML=`
-<h2 style="margin-top:0">🏅 Judged-criteria arena</h2>
-<p class="meta">Built directly for the official judging: <b>creativity · execution · user experience · how interestingly ChatEVM and poidh combine</b>, plus the bonus for permissionless operation (static page, public RPCs; still depends on hosting and RPC availability). Nothing here is a mock score: buttons fetch poidh data or call Ethereum/Base/Arbitrum live.</p>
+<h2 style="margin-top:0">🏅 Proof &amp; deeper modes</h2>
+<p class="meta">Everything here fetches poidh data or calls Ethereum/Base/Arbitrum live. Nothing is a mock score; a failed check is shown as failed.</p>
 <div class="judged-kpis">
  <div class="judged-kpi"><span class="meta">Deadline</span><b id="judgedCountdown">—</b><span class="meta">21 Dec 2026, 14:59 WIB</span></div>
  <div class="judged-kpi"><span class="meta">Live #1601 field</span><b id="judgedField">—</b><span class="meta" id="judgedPrize">refreshing…</span></div>
  <div class="judged-kpi"><span class="meta">Your local awards</span><b id="judgedAwardCount">0</b><span class="meta" id="judgedAwards">play, prove, benchmark</span></div>
  <div class="judged-kpi"><span class="meta">Backend / keys</span><b>0 / 0</b><span class="meta">static page, public RPCs</span></div>
 </div>
-<div class="judged-grid">
- <article class="judged-card"><h3>🎨 Creativity</h3><p>One participatory game, a model-written dare, manga court, tribunal, sequels and a rival arena — not another dashboard.</p><div class="row"><button type="button" class="ghost" data-jump="tour">Play tour</button><button type="button" class="ghost" data-jump="heroDare">Draw dare</button></div></article>
- <article class="judged-card"><h3>🛠️ Execution</h3><p>Live proof checks, deterministic replay, contract reads, completeness gates and exportable evidence bundles.</p><div class="row"><button type="button" class="ghost" id="judgedProofJump">Run proof center</button></div></article>
- <article class="judged-card"><h3>🧭 User experience</h3><p>Judge tour, back home everywhere, resume, native share, large text, contrast, calm mode and focus mode.</p><div class="row"><button type="button" class="ghost" id="judgedUxJump">Open UX controls</button></div></article>
- <article class="judged-card"><h3>⛓️ Combination</h3><p>ChatEVM duels real poidh claims; poidh history writes sequels; model dares become real bounties with replay authorship.</p><div class="row"><button type="button" class="ghost" id="judgedBenchJump">Benchmark model</button></div></article>
- <article class="judged-card"><h3>♾️ Bonus: permissionless</h3><p>No account, backend or API key to play. Public data, public RPC fallbacks, static hosting and open source.</p><div class="row"><a class="ghost" href="https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner" target="_blank" rel="noopener noreferrer">Open source ↗</a></div></article>
+<div class="row" style="margin:10px 0">
+<button type="button" class="ghost" data-jump="tour">▶ Play tour</button>
+<button type="button" class="ghost" data-jump="heroDare">🎲 Draw dare</button>
+<button type="button" class="ghost" id="judgedProofJump">✅ Run proof center</button>
+<button type="button" class="ghost" id="judgedBenchJump">🤖 Benchmark model</button>
+<button type="button" class="ghost" id="judgedUxJump">♿ UX controls</button>
+<a class="ghost" href="https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner" target="_blank" rel="noopener noreferrer" style="border:1px solid var(--line);border-radius:999px;padding:12px 20px;color:var(--ink);text-decoration:none;font-weight:800">⌨️ Open source ↗</a>
 </div>
 
-<details open id="judgedProofBox"><summary>✅ Live proof center — execution + bonus evidence</summary>
+<details id="judgedProofBox"><summary>✅ Live proof center — execution + bonus evidence</summary>
 <p class="meta">Checks the actual model, front-door, minter, PoidhV3 contracts, #1601 data, OG, manifest and service worker. A failed check is shown as failed, never hidden.</p>
 <div class="row"><button type="button" id="judgedProofBtn">Run all live checks</button><button type="button" class="ghost" id="judgedProofCopy">Copy proof bundle</button><button type="button" class="ghost" id="judgedProofDownload">Download JSON</button><span class="meta" id="judgedProofMeta" role="status" aria-live="polite"></span></div>
 <div class="judged-scroll" tabindex="0" role="region" aria-label="Proof results" id="judgedProofOut"></div></details>
@@ -294,8 +295,8 @@ function renderAtlas(){
  const statusLabel=d=>{const st=judgedAtlasStatus(d);return st==="paid"?"🏆 paid":st==="open"?"🟢 open":st==="canceled"?"🚫 canceled":"⚪ closed"};
  el("judgedAtlasOut").innerHTML=`<div class="judged-scroll" tabindex="0" role="region" aria-label="Scrollable results table"><table class="judged-table"><thead><tr><th>Bounty</th><th>Prize</th><th>Claims</th><th>Status</th><th>Use it</th></tr></thead><tbody>${shown.map(d=>`<tr><td><a href="https://poidh.xyz/${esc(d._chain)}/bounty/${esc(d.id)}" target="_blank" rel="noopener noreferrer">${esc(d._chain)} #${esc(d.id)}</a><br>${esc(cleanText(d.title).slice(0,80))}</td><td>$${(Number(d.priceUsd)||0).toFixed(2)}</td><td>${d.claims?.length||0}</td><td>${statusLabel(d)}</td><td><button type="button" class="ghost" data-atlas-play="${esc(d._chain)}:${esc(d.id)}" ${d.winningClaim?"":"disabled"} aria-label="Play ${esc(d._chain)} bounty ${esc(d.id)}">Play</button> <button type="button" class="ghost" data-atlas-trib="${esc(d._chain)}:${esc(d.id)}" aria-label="Tribunal for ${esc(d._chain)} bounty ${esc(d.id)}">Tribunal</button> <button type="button" class="ghost" data-atlas-manga="${esc(d._chain)}:${esc(d.id)}" aria-label="Manga Court for ${esc(d._chain)} bounty ${esc(d.id)}">Manga</button></td></tr>`).join("")}</tbody></table></div>`;
  el("judgedAtlasOut").querySelectorAll("[data-atlas-play]").forEach(b=>b.onclick=()=>{const[c,id]=b.dataset.atlasPlay.split(":");el("chain").value=c;el("bid").value=id;window.scrollTo({top:0,behavior:"smooth"});setTimeout(()=>el("custom").click(),350)});
- el("judgedAtlasOut").querySelectorAll("[data-atlas-trib]").forEach(b=>b.onclick=()=>{const[c,id]=b.dataset.atlasTrib.split(":");el("tribChain").value=c;el("tribId").value=id;el("tribBtn").scrollIntoView({behavior:"smooth"});setTimeout(()=>el("tribBtn").click(),400)});
- el("judgedAtlasOut").querySelectorAll("[data-atlas-manga]").forEach(b=>b.onclick=()=>{const[c,id]=b.dataset.atlasManga.split(":");el("mangaChain").value=c;el("mangaId").value=id;el("mangaLoad").scrollIntoView({behavior:"smooth"});setTimeout(()=>el("mangaLoad").click(),400)});
+ el("judgedAtlasOut").querySelectorAll("[data-atlas-trib]").forEach(b=>b.onclick=()=>{const[c,id]=b.dataset.atlasTrib.split(":");el("tribChain").value=c;el("tribId").value=id;revealEl(el("tribBtn"));el("tribBtn").scrollIntoView({behavior:"smooth"});setTimeout(()=>el("tribBtn").click(),400)});
+ el("judgedAtlasOut").querySelectorAll("[data-atlas-manga]").forEach(b=>b.onclick=()=>{const[c,id]=b.dataset.atlasManga.split(":");el("mangaChain").value=c;el("mangaId").value=id;revealEl(el("mangaLoad"));el("mangaLoad").scrollIntoView({behavior:"smooth"});setTimeout(()=>el("mangaLoad").click(),400)});
 }
 ["judgedAtlasSearch","judgedAtlasFilter","judgedAtlasSort"].forEach(id=>el(id).addEventListener("input",renderAtlas));
 
