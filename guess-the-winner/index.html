@@ -139,7 +139,8 @@ h1 em{color:var(--acc);font-style:italic}
 <div class="season">🎄 Christmas edition · poidh bounty #1601</div>
 <h1>Guess the Winner.<br>You vs <em>ChatEVM</em> vs the Issuer</h1>
 <p class="sub">Real finished poidh bounties. Real claim photos. One hidden winner.<br>Guess who the issuer paid, then watch <b>ChatEVM</b> — a 200k-parameter model inside Ethereum — duel the claims live on L1. No wallet. No fees.</p>
-<div class="steps"><div><b>1 · Guess</b>Real finished poidh bounty, winner hidden.</div><div><b>2 · ChatEVM duels on L1</b>Its own words pick each duel winner.</div><div><b>3 · Issuer reveal</b>Verified against the PoidhV3 contract.</div></div><div class="scorebar">
+<div class="steps"><div><b>1 · Guess</b>Real finished poidh bounty, winner hidden.</div><div><b>2 · ChatEVM duels on L1</b>Its own words pick each duel winner.</div><div><b>3 · Issuer reveal</b>Verified against the PoidhV3 contract.</div></div>
+<div class="panel" style="margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b style="font-size:19px">🎲 Or get dared by the model</b><p class="meta" style="margin:4px 0 0">ChatEVM writes a real-world dare on Ethereum. One click turns it into a real poidh bounty anyone can claim with photo proof — authorship provable by replay, sequels fed by finished bounties.</p></div><button id="heroDare">Draw a dare →</button></div><div class="scorebar">
 <div class="score you"><small>You</small><b id="sYou">0</b><small id="sYouSub">0 / 0 correct</small></div>
 <div class="score bot"><small>ChatEVM</small><b id="sBot">0</b><small id="sBotSub">200k on L1</small></div>
 <div class="score iss"><small>Issuer</small><b id="sIss">—</b><small id="sIssSub">rounds judged</small></div></div>
@@ -215,7 +216,14 @@ h1 em{color:var(--acc);font-style:italic}
 <p class="meta">Transaction</p><p class="meta" id="forgePvTx"></p></details>
 <p class="meta" id="forgeLabStatus" role="status" aria-live="polite">Preview appears here before anything is signed. The exact transaction auto dry-runs against Base as you type; nothing is sent unless you post and confirm.</p></section>
 
-<section class="lab"><h3>🎲 Dare Lab + sequels + authorship board</h3>
+<section class="lab" id="dareLab"><h3>🎲 Dare Lab + sequels + authorship board</h3>
+<ol class="meta" style="line-height:1.7;margin:8px 0 12px;padding-left:20px">
+<li><b>ChatEVM writes the dare.</b> Your words go to the model's <code>chat(bytes)</code> on Ethereum mainnet as a free read; three draws, clearest line kept. No AI API.</li>
+<li><b>The seed picks the proof.</b> The last seed byte chooses: photograph it, act it out, make it, find it, or do it for someone.</li>
+<li><b>poidh pays for it.</b> One click builds <code>createOpenBounty</code>/<code>createSoloBounty</code> on PoidhV3 (Base), dry-run first, signed by your own wallet — or posted with no wallet via poidh.xyz review-and-sign.</li>
+<li><b>Anyone can check it.</b> The bounty carries prompt+seed; <code>replay(prompt, seed)</code> returns the same line forever, so a fake dare is caught.</li>
+<li><b>Sequels keep it going.</b> A finished bounty's winning claim becomes the next prompt — poidh's own history feeds the model.</li>
+</ol>
 <p class="meta">ChatEVM writes a real-world dare in three draws from the official front-door <code>chat(bytes)</code> on Ethereum L1 (fresh caller each draw, so a fresh seed each time); the clearest line is kept by a printed readability rule, the last seed byte picks the proof mode, and prompt+seed are embedded in the Forge draft as a machine-readable tag so anyone can replay authorship on L1. Sequels feed a finished bounty's winning claim back to the model. The board reads dare bounties straight from the PoidhV3 contract on Base and replay-checks each one before calling it genuine.</p>
 <label class="meta" for="darePrompt">Tell the model something about your day</label>
 <div class="row"><input id="darePrompt" maxlength="160" value="give me a dare" spellcheck="false" style="flex:1;min-width:190px"><button class="ghost" id="dareBtn">Draw a dare ×3</button></div>

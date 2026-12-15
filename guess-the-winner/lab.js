@@ -531,6 +531,8 @@ function dareByteCount(){$("dareBytes").textContent=new TextEncoder().encode($("
 $("darePrompt").addEventListener("input",dareByteCount);dareByteCount();
 document.querySelectorAll(".dareChip").forEach(c=>c.onclick=()=>{$("darePrompt").value=c.textContent;dareByteCount();drawDare(c.textContent).catch(()=>{})});
 $("dareBtn").onclick=()=>drawDare($("darePrompt").value.trim()||"give me a dare").catch(()=>{});
+const heroDareBtn=document.getElementById("heroDare");
+if(heroDareBtn)heroDareBtn.onclick=()=>{document.getElementById("dareLab").scrollIntoView({behavior:"smooth",block:"start"});drawDare($("darePrompt").value.trim()||"give me a dare").catch(()=>{})};
 $("darePrompt").addEventListener("keydown",e=>{if(e.key==="Enter")$("dareBtn").click()});
 $("seqBtn").onclick=async()=>{
  const chain=$("seqChain").value,id=parseInt($("seqId").value,10);
