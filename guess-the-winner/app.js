@@ -330,7 +330,10 @@ async function pick(i){
  if(!game||!game.current||!game.cards||game.picked!==null||i<0||i>=game.cards.length)return;game.picked=i;
  const token=roundToken;
  const{chain,id,d}=game.current;
+ const scrollBeforePick=window.scrollY;
  document.querySelectorAll(".claim").forEach((el,j)=>{el.disabled=true;if(j===i)el.classList.add("picked")});
+ // Disabling the focused card can make mobile browsers jump to the top.
+ requestAnimationFrame(()=>{if(Math.abs(window.scrollY-scrollBeforePick)>2)window.scrollTo(0,scrollBeforePick)});
  $("reveal").innerHTML=`<p class="big">⚔️ ChatEVM knockout bracket</p><p class="meta">Each duel is a free eth_call to the model on Ethereum L1 (~9M gas simulated, $0 paid). Its own words pick the winner of each duel.</p><div id="duels"></div>`;
  let alive=game.cards.map((c,j)=>({c,j})),duels=[];
  const bracketT0=performance.now();
@@ -388,7 +391,7 @@ async function pick(i){
   :`⛓️ On-chain check unavailable for this chain right now — winner shown from poidh public data.`});
  $("next").hidden=false;$("next").textContent=game.idx>=game.total?"See final score →":"Next round →";
  $("share").hidden=false;$("copylink").hidden=false;$("challenge").hidden=false;$("forge").hidden=false;$("critic").hidden=false;
- if(youRight)celebrate();window.scrollTo({top:$("reveal").offsetTop-80,behavior:"smooth"});
+ if(youRight)celebrate();/* Keep the player where they are: no forced scroll jump after reveal. */
 }
 
 // --- BPE subword estimator (honest: ChatEVM's exact vocab is not public) ---
@@ -644,9 +647,29 @@ async function fetchManyBounties(chain,ids){
  }
  return out;
 }
-async function fetchBountyData(chain,id){
- try{const r=await fetchTimeout(`https://poidh.xyz/${chain}/bounty/${id}/data`,{},9000);
-  if(!r.ok)return null;const d=await r.json();return d&&d.id?d:null}catch(e){return null}
+function normalizePoidhChain(chain){return chain==="ethereum"?"mainnet":chain}
+async function fetchBountyData(chain,id,opts={}){
+ chain=normalizePoidhChain(chain);
+ const retries=opts.retries??1, timeout=opts.timeout??12000;
+ let last=null;
+ for(let attempt=0;attempt<=retries;attempt++){
+  try{
+   const r=await fetchTimeout(`https://poidh.xyz/${chain}/bounty/${id}/data`,{cache:"no-store"},timeout);
+   if(r.status===404||r.status===400){
+    if(opts.throwOnError)throw new Error("poidh could not find "+chain+" bounty #"+id+" (HTTP "+r.status+"). Check the chain and id.");
+    return null;
+   }
+   if(!r.ok)throw new Error("poidh returned HTTP "+r.status);
+   const d=await r.json();
+   if(!d||d.id==null)throw new Error("poidh returned incomplete bounty data");
+   return d;
+  }catch(e){
+   last=e;
+   if(attempt<retries)await new Promise(r=>setTimeout(r,450*(attempt+1)));
+  }
+ }
+ if(opts.throwOnError)throw new Error("Could not load "+chain+" bounty #"+id+" from poidh after "+(retries+1)+" tries ("+(last?.name==="AbortError"?"timeout":last?.message||"network error")+"). This is a loading failure, not proof that the bounty has no claims. Try again.");
+ return null;
 }
 const SKILL_WORDS={photo:["photo","pic","picture","image","selfie","screenshot"],build:["build","app","website","code","contract","deploy","game"],video:["video","clip","record","film"],writing:["write","story","essay","poem","idea","name"],fun:["fun","meme","funny","challenge","dance","sing"]};
 function bountyUsd(d){return Number(d.priceUsd)||0}

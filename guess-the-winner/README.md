@@ -4,6 +4,12 @@ Built for [poidh bounty #1601](https://poidh.xyz/base/bounty/1601) (ChatEVM x po
 
 Play it: https://guess-the-winner-red.vercel.app/
 
+Source: https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner
+
+Custom OG image: https://guess-the-winner-red.vercel.app/og.png?v=1601 (1200×630, references poidh bounty #1601)
+
+Credits: [ChatEVM](https://chatevm.abxfs.app) by RyleyOh · [poidh](https://poidh.xyz)
+
 A game, not a dashboard: every round is a real, finished poidh bounty with
 real claim photos and the winning claim hidden among the others. You guess
 who the issuer paid. Then [ChatEVM](https://chatevm.abxfs.app) — a

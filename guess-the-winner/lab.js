@@ -20,48 +20,55 @@ function decodeClaim(result){
 $("tribBtn").onclick=async()=>{
  const btn=$("tribBtn"),out=$("tribOut"),meta=$("tribMeta");
  const raw=$("tribId").value.trim();
- const m=raw.match(/(base|arbitrum)\/bounty\/(\d+)/);
- const chain=m?m[1]:$("tribChain").value, id=m?+m[2]:parseInt(raw,10);
+ const m=raw.match(/(base|arbitrum|mainnet|ethereum)\/bounty\/(\d+)/i);
+ const chain=normalizePoidhChain(m?m[1].toLowerCase():$("tribChain").value), id=m?+m[2]:parseInt(raw,10);
+ if(m&&["base","arbitrum"].includes(chain))$("tribChain").value=chain;
  if(!Number.isInteger(id)||id<=0){meta.textContent="Enter a bounty id or paste a poidh bounty URL.";return}
- btn.disabled=true;out.innerHTML="";meta.textContent="Loading bounty + cross-checking the contract claim list…";
+ btn.disabled=true;document.querySelectorAll(".preset").forEach(b=>b.disabled=true);
+ out.innerHTML="";meta.textContent="Loading bounty claims from poidh (retrying automatically if the network hiccups)…";
  try{
-  const d=await fetchBountyData(chain,id);
-  if(!d||!Array.isArray(d.claims)||!d.claims.length)throw new Error("No claims found for "+chain+" #"+id+".");
+  const d=await fetchBountyData(chain,id,{retries:3,timeout:15000,throwOnError:true});
+  if(!Array.isArray(d.claims))throw new Error("poidh loaded "+chain+" #"+id+", but its claim list was missing. Try again in a moment.");
+  if(!d.claims.length){meta.textContent="ℹ️ "+chain+" bounty #"+id+" loaded successfully, and it genuinely has 0 claims right now. Pick another bounty or a preset below.";return}
   let onchainCount=null;
-  if(d.onChainId!=null){
+  if(d.onChainId!=null&&CHAIN_RPCS[chain]){
    onchainCount=0;
-   for(let i=0;i<40;i++){
+   for(let i=0;i<Math.min(60,d.claims.length+5);i++){
     try{await chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0x34414835"+abiWord(d.onChainId)+abiWord(i)},"latest"]);onchainCount++}
     catch(e){break}
    }
   }
   const claims=d.claims.slice(0,18);
-  meta.textContent=`${claims.length} claims${d.claims.length>claims.length?" (first 18 judged)":""} · contract bountyClaims walk found ${onchainCount===null?"—":onchainCount} · pinning one L1 block…`;
+  meta.textContent=`${d.claims.length} claims loaded${d.claims.length>claims.length?" (first 18 judged)":""} · contract bountyClaims walk found ${onchainCount===null?"not checked on this chain":onchainCount} · pinning one L1 block…`;
   const pinned=await fetchBlockInfo();
-  const judged=[];
+  const judged=[];let failed=0;
   for(let i=0;i<claims.length;i+=6){
-   const batch=await Promise.all(claims.slice(i,i+6).map(async c=>{
-    const word=duelWord(c,new Set());
-    let prompt=word+" win",v=null;
+   const settled=await Promise.allSettled(claims.slice(i,i+6).map(async c=>{
+    let word=duelWord(c,new Set());
     const seed=await sha256hex(`guess-the-winner-tribunal:${chain}:${d.onChainId??id}:${c.claimId}`);
-    for(let a=0;a<6&&!v;a++){
+    let v=null,prompt=word+" win";
+    for(let a=0;a<8&&!v;a++){
      try{v=await chatCall(seed,prompt,pinned)}
-     catch(e){if(!e.revert||word.length<=3)throw e;prompt=prompt.slice(0,-5).slice(0,-2)+" win"}
+     catch(e){
+      if(!e.revert||word.length<=3)throw e;
+      word=word.slice(0,-2);prompt=word+" win";
+     }
     }
     const score=parseInt((await sha256hex(v.reply)).slice(0,8),16)%10000;
     return{c,prompt,reply:v.reply,score,seed};
    }));
-   judged.push(...batch);
-   meta.textContent=`Judging on L1 block ${pinned.block}: ${judged.length}/${claims.length} replies in…`;
+   for(const x of settled){if(x.status==="fulfilled")judged.push(x.value);else failed++}
+   meta.textContent=`Judging on L1 block ${pinned.block}: ${judged.length}/${claims.length} replies in${failed?" · "+failed+" failed and skipped":""}…`;
   }
+  if(!judged.length)throw new Error("Claims loaded, but every ChatEVM tribunal call failed. Try again in a moment.");
   judged.sort((a,b)=>b.score-a.score||a.c.claimId-b.c.claimId);
   const humanId=d.winningClaim?.claimId;
   const agree=humanId!=null&&judged[0].c.claimId===humanId;
-  out.innerHTML=`<p class="meta">⚖️ Tribunal verdict for ${escapeHtml(cleanText(d.title).slice(0,70))} — score = sha256(reply) mod 10,000, deliberately arbitrary, printed here so nobody mistakes it for wisdom.${humanId!=null?` Issuer paid claim #${humanId}: ChatEVM ${agree?"<b>AGREES</b> ✅":"<b>DISAGREES</b>"} with the human.`:" No human winner yet."}</p>`+
+  out.innerHTML=`<p class="meta">⚖️ Tribunal verdict for ${escapeHtml(cleanText(d.title).slice(0,70))} — score = sha256(reply) mod 10,000, deliberately arbitrary, printed here so nobody mistakes it for wisdom.${humanId!=null?` Issuer paid claim #${humanId}: ChatEVM ${agree?"<b>AGREES</b> ✅":"<b>DISAGREES</b>"} with the human.`:" No human winner yet."}${failed?` ${failed} claim(s) skipped after L1 errors.`:""}</p>`+
    judged.map((j,i)=>`<div class="rankrow ${j.c.claimId===humanId?"human":""}"><b>#${i+1}</b><div><b>${escapeHtml(displayTitle(j.c).slice(0,64))}</b>${j.c.claimId===humanId?' <span class="tag i">🏆 ISSUER PAID</span>':""}<div class="meta">asked “${escapeHtml(j.prompt)}” → “${escapeHtml(j.reply)}”</div><div class="bar"><i style="width:${j.score/100}%"></i></div></div><b>${j.score}</b></div>`).join("");
-  meta.textContent=`Done on shared L1 block ${pinned.block}. Same bounty + same claims = same replies, forever.`;
+  meta.textContent=`Done: ${judged.length} claims judged on shared L1 block ${pinned.block}. Same bounty + same claims = same replies, forever.`;
  }catch(e){meta.textContent="⚠️ "+e.message}
- btn.disabled=false;
+ btn.disabled=false;document.querySelectorAll(".preset").forEach(b=>b.disabled=false);
 };
 function forgeLabTx(){
  const title=$("forgeLabTitle").value.trim(),desc=$("forgeLabDesc").value.trim();
@@ -658,16 +665,78 @@ dareFromLink();
 if(window.requestIdleCallback)requestIdleCallback(()=>{loadSequelCards();loadDareBoard()},{timeout:4000});
 else setTimeout(()=>{loadSequelCards();loadDareBoard()},1500);
 
-let mangaData=null;
-$("mangaLoad").onclick=async()=>{const chain=$("mangaChain").value,id=parseInt($("mangaId").value,10);if(!Number.isInteger(id)||id<=0){$("mangaMeta").textContent="Enter a bounty id.";return}$("mangaMeta").textContent="loading defendants…";try{const d=await fetchBountyData(chain,id);if(!d||!d.claims?.length)throw new Error("No claims found.");mangaData={chain,id,d};$("mangaClaim").innerHTML=d.claims.map((c,i)=>`<option value="${i}">#${c.claimId} ${escapeHtml(displayTitle(c).slice(0,60))}</option>`).join("");$("mangaMeta").textContent=`${d.claims.length} defendants loaded from ${chain} #${id}`}catch(e){$("mangaMeta").textContent="⚠️ "+e.message}};
-$("mangaTry").onclick=async()=>{if(!mangaData){await $("mangaLoad").onclick();if(!mangaData)return}const{chain,id,d}=mangaData,c=d.claims[+$("mangaClaim").value||0];const desc=String(c.description||"");const urls=[...desc.matchAll(/https?:\/\/[^\s)]+/g)].map(x=>x[0]);const live=urls.find(u=>!/github\.com|poidh\.xyz|chatevm/.test(u))||urls[0]||"";const checks=[["live app link",!!live],["GitHub repo",/github\.com/.test(desc)],["OG image",/og\.png|og image/i.test(desc)],["ChatEVM credit",/chatevm/i.test(desc)],["poidh credit",/poidh/i.test(desc)],["proof image",!!c.uri]];const score=checks.filter(x=>x[1]).length;$("mangaMeta").textContent="💼 briefcase unsealed — ChatEVM testifying on L1…";try{const v=await askModel(displayTitle(c),"guess-the-winner-manga:"+chain+":"+id+":"+c.claimId);const ruling=score>=5?"NOT GUILTY of being boring":score>=3?"GUILTY of minor paperwork crimes":"GUILTY — evidence missing";const shareText=`Manga Court verdict on poidh #${id} claim #${c.claimId}: ${ruling}. ChatEVM said "${v.reply}"`;const img=await resolveImage(c).catch(()=>null);$("mangaOut").innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
-<div class="lens"><div class="who">📖 Panel 1 · Defendant</div><div style="font-size:34px">🧑‍⚖️</div><b>${escapeHtml(displayTitle(c).slice(0,70))}</b><div class="meta">claim #${c.claimId} · ${escapeHtml(c.farcasterHandle||c.twitterHandle||c.issuerAddress||"")}</div>${img?`<img class="nftmedia" src="${escapeHtml(img)}" alt="proof" referrerpolicy="no-referrer" onerror="this.remove()">`:""}</div>
+let mangaData=null,mangaLoadSeq=0;
+function mangaInvalidate(){
+ mangaData=null;mangaLoadSeq++;
+ $("mangaClaim").innerHTML='<option value="">Load defendants first…</option>';
+ $("mangaOut").innerHTML="";
+}
+$("mangaChain").addEventListener("change",mangaInvalidate);
+$("mangaId").addEventListener("input",mangaInvalidate);
+async function mangaLoadDefendants(){
+ const chain=normalizePoidhChain($("mangaChain").value),id=parseInt($("mangaId").value,10),seq=++mangaLoadSeq;
+ if(!Number.isInteger(id)||id<=0){$("mangaMeta").textContent="Enter a bounty id.";return null}
+ $("mangaLoad").disabled=true;$("mangaTry").disabled=true;
+ $("mangaMeta").textContent="loading defendants from poidh (retrying automatically if needed)…";
+ try{
+  const d=await fetchBountyData(chain,id,{retries:3,timeout:15000,throwOnError:true});
+  if(seq!==mangaLoadSeq)return null;
+  if(!Array.isArray(d.claims))throw new Error("poidh loaded the bounty, but its claim list was missing. Try again.");
+  if(!d.claims.length){mangaData=null;$("mangaClaim").innerHTML='<option value="">No claims on this bounty yet</option>';$("mangaMeta").textContent="ℹ️ "+chain+" bounty #"+id+" loaded successfully, but it genuinely has 0 claims. Manga Court needs a claim to put on trial.";return null}
+  mangaData={chain,id,d};
+  $("mangaClaim").innerHTML=d.claims.map((c,i)=>`<option value="${i}">#${c.claimId} ${escapeHtml(displayTitle(c).slice(0,60))}</option>`).join("");
+  $("mangaMeta").textContent=`✅ ${d.claims.length} defendants loaded from ${chain} #${id}. Pick one, then unseal.`;
+  return mangaData;
+ }catch(e){
+  if(seq===mangaLoadSeq){mangaData=null;$("mangaMeta").textContent="⚠️ "+e.message}
+  return null;
+ }finally{
+  if(seq===mangaLoadSeq){$("mangaLoad").disabled=false;$("mangaTry").disabled=false}
+ }
+}
+$("mangaLoad").onclick=mangaLoadDefendants;
+$("mangaTry").onclick=async()=>{
+ const chainNow=normalizePoidhChain($("mangaChain").value),idNow=parseInt($("mangaId").value,10);
+ if(!mangaData||mangaData.chain!==chainNow||mangaData.id!==idNow){
+  if(!await mangaLoadDefendants())return;
+ }
+ const{chain,id,d}=mangaData;
+ const selected=parseInt($("mangaClaim").value,10);
+ const c=d.claims[Number.isInteger(selected)?selected:0];
+ if(!c){$("mangaMeta").textContent="⚠️ Pick a defendant claim first.";return}
+ const desc=String(c.description||"");
+ const evidenceText=[c.title,desc,c.uri].filter(Boolean).join("\n");
+ const urls=[...evidenceText.matchAll(/https?:\/\/[^\s<>"']+/g)].map(x=>x[0].replace(/[),.;\]]+$/,""));
+ const live=urls.find(u=>!/github\.com|poidh\.xyz|chatevm\.abxfs\.app/i.test(u))||"";
+ const checks=[
+  ["live app link",!!live],
+  ["GitHub repo",/github\.com\/[^\s)]+\/[^\s)]+/i.test(evidenceText)],
+  ["OG image",/og\.png|og:image|twitter:image|custom og|open graph/i.test(evidenceText)],
+  ["ChatEVM credit",/chatevm/i.test(evidenceText)],
+  ["poidh credit",/poidh/i.test(evidenceText)],
+  ["proof image",!!c.uri]
+ ];
+ const score=checks.filter(x=>x[1]).length;
+ $("mangaTry").disabled=true;
+ $("mangaMeta").textContent="💼 briefcase unsealed — ChatEVM testifying on L1…";
+ try{
+  const v=await askModel(displayTitle(c),"guess-the-winner-manga:"+chain+":"+id+":"+c.claimId);
+  const ruling=score>=5?"NOT GUILTY of being boring":score>=3?"GUILTY of minor paperwork crimes":"GUILTY — evidence missing";
+  const shareText=`Manga Court verdict on poidh #${id} claim #${c.claimId}: ${ruling}. ChatEVM said "${v.reply}"`;
+  const img=await resolveImage(c).catch(()=>null);
+  $("mangaOut").innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px">
+<div class="lens"><div class="who">📖 Panel 1 · Defendant</div><div style="font-size:34px">🧑‍⚖️</div><b>${escapeHtml(displayTitle(c).slice(0,70))}</b><div class="meta">claim #${c.claimId} · ${escapeHtml(c.farcasterHandle||c.twitterHandle||c.issuerAddress||"")}</div>${img?`<img class="nftmedia" src="${escapeHtml(img)}" alt="proof" referrerpolicy="no-referrer" onerror="this.remove()">`:'<div class="meta">Proof image could not be loaded.</div>'}</div>
 <div class="lens"><div class="who">💼 Panel 2 · Evidence</div>${checks.map(x=>`<div>${x[1]?"✅":"❌"} ${x[0]}</div>`).join("")}<div class="bar"><i style="width:${score/checks.length*100}%"></i></div><div class="meta">Evidence Duel Meter ${score}/${checks.length} (checklist printed, not model wisdom)</div></div>
-<div class="lens"><div class="who">📺 Panel 3 · Retro TV</div>${live?`<iframe src="${escapeHtml(live)}" sandbox="allow-scripts allow-same-origin" loading="lazy" style="width:100%;height:180px;border:2px solid #888;border-radius:8px;background:#000"></iframe><div class="meta"><a href="${escapeHtml(live)}" target="_blank" rel="noopener">${escapeHtml(live.slice(0,60))}</a></div>`:'<div class="meta">No live URL extracted from claim.</div>'}</div>
+<div class="lens"><div class="who">📺 Panel 3 · Retro TV</div>${live?`<iframe title="Live app preview" src="${escapeHtml(live)}" sandbox="allow-scripts allow-forms allow-popups" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:180px;border:2px solid #888;border-radius:8px;background:#000"></iframe><div class="meta">If the preview stays blank, the site blocks embedding. <a href="${escapeHtml(live)}" target="_blank" rel="noopener">Open live app ↗</a></div>`:'<div class="meta">No live URL extracted from claim.</div>'}</div>
 <div class="lens"><div class="who">🔨 Panel 4 · Ruling</div><div class="say">“${escapeHtml(v.reply)}”</div><div class="meta">asked “${escapeHtml(v.prompt)}” · L1 block ${v.block} · seed 0x${v.seed.slice(0,10)}…</div><b>${ruling}</b><div class="row" style="margin-top:8px"><button class="ghost" id="mangaReask">RE-ASK L1</button><button class="ghost" id="mangaCast">Copy cast call</button></div><div class="row" style="margin-top:8px"><a target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(shareText)}">Share verdict to X ↗</a><a target="_blank" rel="noopener" href="https://warpcast.com/~/compose?text=${encodeURIComponent(shareText)}">Share to Farcaster ↗</a></div><div class="meta">Human voters decide the real winner.</div></div></div>`;
-$("mangaReask").onclick=()=>$("mangaTry").click();
-$("mangaCast").onclick=async()=>{const cmd=`cast call ${FRONTDOOR} ${replayCalldata(v.seed,v.prompt)} --rpc-url https://ethereum.publicnode.com`;try{await navigator.clipboard.writeText(cmd);$("mangaMeta").textContent="✅ cast call copied"}catch(e){prompt("Copy cast call:",cmd)}};
-$("mangaMeta").textContent="🔨 gavel down — verdict card ready to share"}catch(e){$("mangaMeta").textContent="⚠️ "+e.message}};
+  $("mangaReask").onclick=()=>$("mangaTry").click();
+  $("mangaCast").onclick=async()=>{const cmd=`cast call ${FRONTDOOR} ${replayCalldata(v.seed,v.prompt)} --rpc-url https://ethereum.publicnode.com`;try{await navigator.clipboard.writeText(cmd);$("mangaMeta").textContent="✅ cast call copied"}catch(e){prompt("Copy cast call:",cmd)}};
+  $("mangaMeta").textContent="🔨 gavel down — verdict card ready to share";
+ }catch(e){$("mangaMeta").textContent="⚠️ Manga Court could not finish: "+e.message}
+ $("mangaTry").disabled=false;
+};
+if(window.requestIdleCallback)requestIdleCallback(()=>mangaLoadDefendants(),{timeout:5000});
+else setTimeout(()=>mangaLoadDefendants(),1800);
 document.querySelectorAll(".preset").forEach(b=>b.onclick=()=>{$("tribChain").value="base";$("tribId").value=b.dataset.preset;$("tribBtn").click()});
 $("cardBtn").onclick=async()=>{$("pingMeta").textContent="reading card() on L1…";try{const{result,rpc,block}=await rpcCall(FRONTDOOR,"0x9ec8f8aa");const hex=String(result).slice(2);let text="";try{text=decodeAbiString(hex,parseInt(hex.slice(0,64),16)*2)}catch(e){text=hexToText(hex).replace(/[^\x20-\x7e\n]/g," ").trim()}$("pingOut").hidden=false;$("pingOut").textContent=`card() live from ChatEVM front-door (L1 block ${block}, via ${rpc}):\n${text.slice(0,1200)}`;$("pingMeta").textContent="model card read on-chain"}catch(e){$("pingMeta").textContent="⚠️ "+e.message}};
 
