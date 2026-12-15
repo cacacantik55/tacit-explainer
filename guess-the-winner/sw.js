@@ -1,4 +1,4 @@
-const CACHE="guess-the-winner-v13";
+const CACHE="guess-the-winner-v14";
 const SHELL=["/","/og.png","/icon-192.png","/icon-512.png","/manifest.webmanifest","/app.js","/lab.js","/enhance.js","/judged.js"];
 self.addEventListener("install",e=>{
   e.waitUntil(caches.open(CACHE).then(async c=>{

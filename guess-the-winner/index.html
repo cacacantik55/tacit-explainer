@@ -137,6 +137,15 @@ summary{min-height:44px;display:flex;align-items:center}
 .creditbar a{min-height:44px;display:inline-flex;align-items:center}
 @media(prefers-reduced-motion:reduce){#snow{display:none}}
 .roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.roster button{text-align:left;border-radius:16px;background:rgba(255,248,231,.06);color:var(--ink);border:1px solid var(--line);padding:12px}.roster button[aria-pressed="true"]{outline:2px solid var(--acc)}.storybar{display:flex;gap:6px;margin:12px 0}.storybar i{height:6px;flex:1;border-radius:99px;background:rgba(255,255,255,.16)}.storybar i.on{background:var(--acc)}@media print{body{background:#fff;color:#111}.home-fab,header,.support,button,input,select,textarea{display:none!important}.panel,.lab{border:0;background:#fff;color:#111}.meta{color:#333}}
+/* Full-width layout: edge-to-edge like the rival sites, no empty side margins */
+.wrap{width:100%;max-width:none;margin:0;padding:0 0 64px}
+main{width:100%}
+.hero{border-left:0;border-right:0;border-top:0;border-radius:0;padding-left:clamp(16px,4vw,64px);padding-right:clamp(16px,4vw,64px)}
+main>.panel,main>.scorebar,main>.progress,.support,footer{margin-left:clamp(12px,3vw,48px);margin-right:clamp(12px,3vw,48px)}
+.sub{max-width:900px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+@media(min-width:1400px){.labgrid{grid-template-columns:repeat(3,1fr)}h1{font-size:112px}}
+@media(max-width:640px){.wrap{padding:0 0 48px}.hero{border-radius:0;padding:18px 14px}main>.panel,main>.scorebar,main>.progress,.support,footer{margin-left:10px;margin-right:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body><a class="skip" href="#main">Skip to game</a><button id="homeFab" class="home-fab" type="button" aria-label="Back to home">⌂ Back home</button><canvas id="snow" aria-hidden="true"></canvas><div class="wrap"><main id="main">
 <section class="hero">
 <header><div class="logo">🏆 Guess the <span>Winner</span></div><div class="badge" id="fieldBadge">Built for poidh bounty #1601 · ChatEVM × poidh</div></header>
