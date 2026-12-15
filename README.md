@@ -1,66 +1,57 @@
-# Guess the Winner — You vs ChatEVM vs Issuer
+# Tacit, on one page
 
-Built for [poidh bounty #1601](https://poidh.xyz/base/bounty/1601) (ChatEVM x poidh).
+A one-page explainer of [Tacit](https://tacit.finance/) — confidential assets and DeFi on
+Bitcoin, an immutable confidential pool on Ethereum, zero-knowledge reflection between them,
+and the Tacit chain zk-rollup for private TAC payments.
 
-Play it: https://raw.githack.com/cacacantik55/tacit-explainer/main/guess-the-winner/index.html
+Built for [poidh bounty #1578](https://poidh.xyz/base/bounty/1578)
+("Build the Definitive One-Page Tacit Explainer").
 
-A game, not a dashboard: every round is a real, finished poidh bounty with
-real claim photos and the winning claim hidden among the others. You guess
-who the issuer paid. Then [ChatEVM](https://chatevm.abxfs.app) — a
-200,000-parameter chat model living entirely inside Ethereum — duels the
-claims head-to-head in a knockout bracket live on L1. Then the real winner
-is revealed. Score: You vs ChatEVM vs Issuer, with streaks, difficulty
-levels, a daily challenge (same cards for everyone that day), shareable
-round links, a downloadable score card, and a custom loader for any
-finished bounty.
+## What's here
 
-## How the two projects are integrated
+- `index.html` — the entire page: one self-contained file, inline CSS + vanilla JS,
+  zero external requests. Works from `file://`, any static host, or IPFS.
+- `og.png` — 1200×630 Open Graph image referencing poidh bounty #1578.
+  The page references it by relative path; after deploying, set `og:image` /
+  `twitter:image` to the absolute deployed URL for reliable link previews.
 
-- **poidh**: rounds load live from poidh's public data
-  (`poidh.xyz/<chain>/bounty/<id>/data`) across Base and Arbitrum — real
-  claims, real winners, nothing mocked or snapshotted. Each claim photo is
-  resolved from its metadata JSON (`uri` → `image`, IPFS gateways handled),
-  because the claim `uri` is metadata, not an image.
-- **ChatEVM**: after you pick, the model runs a knockout bracket. Each duel
-  asks the actual model on Ethereum mainnet one short question —
-  `"<word from claim A> or <word from claim B>"` — via a free `eth_call` to
-  the model oracle `0xC5Cb14579c360E560d68De0fd4A50F265813be07`, the same
-  oracle the verified ChatEVM front-door contract
-  `0x3165ad535cfde975687fcb1999a7b6f8e9b1c6d0` points to. The model's own
-  words decide each duel: whichever claim's word appears in its raw reply
-  advances. If it names neither or both, the tiebreak is the parity of
-  `sha256(reply)`, disclosed on the duel card. No invented scores, no
-  sentiment lexicon.
-- **Séance mode** reads `exchange(id)` from the ChatEVM minter contract
-  `0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34` (NFT:
-  `0x84cfFF976D10ab1AEB73af9Bc41f0F6d0FE2264a`), pulling real mint
-  conversations stored on Ethereum forever.
+## Sources prioritized
 
-## Verify it yourself
+Primary sources only, in this order:
 
-Every duel is deterministic: seed =
-`sha256("guess-the-winner-duel:<chain>:<bountyId>:<claimIdA>:<claimIdB>")`,
-calldata = 32-byte seed + the duel question. Same seed + same question =
-same reply, forever. Every duel in the UI has a "Verify" drawer with the
-oracle and front-door addresses, seed, full calldata, the RPC used, and a
-Re-run button that repeats the `eth_call` in front of you and shows the
-identical answer coming back from L1.
+1. **SPEC.md** (normative) — https://github.com/src-company/tacit/blob/main/SPEC.md
+   Per-claim section tags on the page (e.g. `SPEC §6.2`) link here.
+2. **Repo README + docs/** — https://github.com/src-company/tacit
+   (DEPLOYMENTS.md for contract addresses, TAC.md, EVM-POOL.md, chain docs).
+3. **Whitepaper** — https://tacit.finance/tacit-v1
+4. **tacit.finance** — app/front page; its marketing figures (e.g. "14,000+ wallets
+   airdropped", "sale or VC: None") are flagged on the page as self-reported,
+   not independently verified.
 
-## Run it
+Secondary summaries were not treated as authoritative. Where documents could
+disagree (e.g. ops multisig configuration), the page cites the SPEC value and says so.
 
-Static site, no build step, no backend, no API keys, no wallet:
+Accuracy notes baked into the page: prover sees batch witness; `OP_SWAP_BLIND` is
+enabled in the guest but not yet relay-wired; cBTC custody is economic (1.5× wstETH
+escrow), not covenant-enforced; reflection waits 24 Bitcoin confirmations; an invalid
+Bitcoin op destroys input value; the core pool is immutable while the periphery is
+governed; audits so far are largely AI-model reviews.
 
-```
-python3 -m http.server
-```
+## Design choices
 
-Permissionless and maintenance-free: it keeps working as long as Ethereum
-public RPCs and poidh public data exist. Multiple RPC fallbacks with
-timeouts are built in. Custom OG image references bounty #1601.
+- **60-second layer first**: headline model, three layer cards, one architecture
+  diagram, one interactive demo, one hidden/public split — depth lives in expandable
+  sections so the page stays scannable on mobile and at screenshot size.
+- **"Sealed envelope" visual system**: warm paper, serif display type, one vermilion
+  accent, and redaction bars as the recurring motif for hidden values. Deliberately
+  not a generic dark crypto template.
+- **One note, three views**: a single worked journey (pay → bridge → swap → exit)
+  with an Observer / Recipient / Prover toggle showing exactly what each party can
+  read. Vanilla JS, no dependencies, no loading states.
+- **Per-claim source tags** instead of a bibliography nobody checks.
+- **Honest-limits strip** given equal visual weight to the features.
 
-## Credits
+## License
 
-- [ChatEVM](https://chatevm.abxfs.app) by RyleyOh
-- [poidh](https://poidh.xyz) — pics or it didn't happen
-
-MIT licensed.
+MIT — see [LICENSE](LICENSE). This is an independent explainer, not an official
+Tacit publication.
