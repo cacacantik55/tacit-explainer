@@ -15,7 +15,7 @@ function seededRand(seed){let h=2166136261;for(const c of seed)h=Math.imul(h^c.c
 async function sha256hex(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function cleanText(s){return String(s??"").replace(/https?:\/\/\S+/g,"").replace(/\s+/g," ").trim()}
-function displayTitle(c){const t=cleanText(c.title);return t?t.slice(0,90):"Photo claim #"+c.claimId}
+function displayTitle(c){const t=cleanText(c.title);if(!t)return"Photo claim #"+c.claimId;if(t.length<=90)return t;const cut=t.slice(0,90),sp=cut.lastIndexOf(" ");return(sp>30?cut.slice(0,sp):cut).replace(/[\s,;:—-]+$/,"")+"…"}
 async function fetchTimeout(url,opts={},ms=15000){const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);try{return await fetch(url,{...opts,signal:ctl.signal})}finally{clearTimeout(t)}}
 async function rpcRaw(url,method,params){
  const r=await fetchTimeout(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})},9000);
@@ -419,7 +419,7 @@ async function nextRound(){
  $("prompt").textContent="👉 Which claim did the issuer actually pay? (tap a card, or press 1–"+cards.length+")";saveMatch();
  $("cards").innerHTML=cards.map((c,i)=>`<button class="claim" data-i="${i}" aria-label="Pick claim ${i+1}: ${escapeHtml(displayTitle(c))}">
    <span class="ph" id="ph${i}">⏳ loading photo…</span>
-   <span class="body"><span class="claim-title">${escapeHtml(displayTitle(c))}</span><span class="claim-desc">${escapeHtml(cleanText(c.description).slice(0,220))}</span><span class="tags"></span></span></button>`).join("");
+   <span class="body"><span class="claim-title">${escapeHtml(displayTitle(c))}</span><span class="claim-desc">${escapeHtml(cleanText(c.description).length>220?cleanText(c.description).slice(0,220).replace(/\s+\S*$/,"")+"…":cleanText(c.description))}</span><span class="tags"></span></span></button>`).join("");
  scrollGameIfNeeded();
  document.querySelectorAll(".claim").forEach(el=>el.onclick=()=>pick(+el.dataset.i));
  cards.forEach(async(c,i)=>{

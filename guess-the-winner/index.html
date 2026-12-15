@@ -146,6 +146,38 @@ main>.panel,main>.scorebar,main>.progress,.support,footer{margin-left:clamp(12px
 .grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 @media(min-width:1400px){.labgrid{grid-template-columns:repeat(3,1fr)}h1{font-size:112px}}
 @media(max-width:640px){.wrap{padding:0 0 48px}.hero{border-radius:0;padding:18px 14px}main>.panel,main>.scorebar,main>.progress,.support,footer{margin-left:10px;margin-right:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Overflow-proof layout: long addresses/URLs/titles must never spill out of cards */
+*,*::before,*::after{min-width:0}
+img,video,iframe,canvas,svg,table,pre{max-width:100%}
+p,li,td,th,.meta,.verdict,.speech,.lens,.claimant,.panel,.lab,.judged-card,.arena-card,a,b,summary,label{overflow-wrap:anywhere}
+.row>*{min-width:0;max-width:100%}
+input,select,textarea{max-width:100%}
+select{text-overflow:ellipsis}
+button{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.hero .panel>div{min-width:0!important}
+.grid>*,.labgrid>*,.lenses>*,.steps>*,.scorebar>*,.bench>*{min-width:0}
+.rankrow{grid-template-columns:34px minmax(0,1fr) auto}
+.claim{min-width:0}.claim-title{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.roster{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.roster button{overflow:hidden;min-width:0;line-height:1.45;overflow-wrap:anywhere}
+.roster .r-title{display:block;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.roster .r-who{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roster .r-desc{display:block;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.arena-card h3,.arena-card p{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.judged-scroll{max-width:100%;overflow-x:auto}
+pre,.verdict{overflow-x:auto}
+.creditbar a{max-width:100%}
+@media(max-width:640px){
+ .roster{grid-template-columns:minmax(0,1fr)}
+ .row input,.row select{flex:1 1 140px;min-width:0!important}
+ .row label{flex:1 1 150px}
+ .row label select{width:100%}
+ #forgeLabKind{width:100%}
+ .claim-title{font-size:14px}.claim-desc{font-size:12px;-webkit-line-clamp:4}
+ .score small{letter-spacing:0;overflow-wrap:anywhere}
+ button{padding:11px 14px}
+}
 </style></head><body><a class="skip" href="#main">Skip to game</a><button id="homeFab" class="home-fab" type="button" aria-label="Back to home">⌂ Back home</button><canvas id="snow" aria-hidden="true"></canvas><div class="wrap"><main id="main">
 <section class="hero">
 <header><div class="logo">🏆 Guess the <span>Winner</span></div><div class="badge" id="fieldBadge">Built for poidh bounty #1601 · ChatEVM × poidh</div></header>
@@ -224,7 +256,7 @@ main>.panel,main>.scorebar,main>.progress,.support,footer{margin-left:clamp(12px
 <textarea id="forgeLabTitle" rows="2" aria-label="Forge bounty title" placeholder="Bounty title"></textarea>
 <textarea id="forgeLabDesc" rows="4" aria-label="Forge bounty description" placeholder="Bounty description" style="margin-top:8px"></textarea>
 <div class="row" style="margin-top:10px"><label class="meta">Prize ETH <input id="forgeLabAmt" value="0.001" size="8" inputmode="decimal"></label>
-<label class="meta">Chain <select id="forgeLabChain"><option value="base">Base</option><option value="arbitrum">Arbitrum</option><option value="mainnet">Ethereum</option></select></label><label class="meta">Who can add to it <select id="forgeLabKind"><option value="open">open — anyone can add, chip-ins vote</option><option value="solo">solo — only you fund, you pick</option></select></label>
+<label class="meta">Chain <select id="forgeLabChain"><option value="base">Base</option><option value="arbitrum">Arbitrum</option><option value="mainnet">Ethereum</option></select></label><label class="meta">Who can add to it <select id="forgeLabKind"><option value="open" title="Anyone can add funds; chip-ins vote on the winner">open — anyone can add</option><option value="solo" title="Only you fund it; you pick the winner">solo — only you fund</option></select></label>
 <button class="ghost" id="forgeLabDry">Dry-run exact tx</button>
 <button class="ghost" id="forgeLabCast">Copy cast send</button>
 <button class="ghost" id="forgeLabSend">Post with my wallet</button>

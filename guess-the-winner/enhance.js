@@ -8,7 +8,9 @@ function identicon(addr){let h=0;for(const c of String(addr||"guest"))h=(h*31+c.
 function renderMangaRoster(){
  const box=$id("mangaRoster");if(!box||!mangaData){if(box)box.innerHTML="";return}
  const {d}=mangaData,sel=Number($id("mangaClaim").value||0);
- box.innerHTML=d.claims.map((c,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===sel}">${identicon(c.issuerAddress)}<br><b>#${esc(c.claimId)} ${esc(displayTitle(c).slice(0,52))}</b><br><span class="meta">${esc(c.farcasterHandle||c.twitterHandle||c.issuerAddress||"")}${d.winningClaim&&d.winningClaim.claimId===c.claimId?" · 🏆 winner":" · on trial"}</span><br><span class="meta">${esc(cleanText(c.description).slice(0,90))}</span></button>`).join("");
+ const trunc=(t,n)=>{t=String(t||"").trim();if(t.length<=n)return t;const cut=t.slice(0,n);const sp=cut.lastIndexOf(" ");return (sp>20?cut.slice(0,sp):cut).replace(/[\s,;:—-]+$/,"")+"…"};
+ const who=c=>{const h=c.farcasterHandle||c.twitterHandle;if(h)return h;const a=String(c.issuerAddress||"");return a.length>14?a.slice(0,6)+"…"+a.slice(-4):a};
+ box.innerHTML=d.claims.map((c,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===sel}" title="${esc(displayTitle(c))}">${identicon(c.issuerAddress)}<span class="r-title"><b>#${esc(c.claimId)} ${esc(trunc(displayTitle(c),80))}</b></span><span class="meta r-who">${esc(who(c))}${d.winningClaim&&d.winningClaim.claimId===c.claimId?" · 🏆 winner":" · on trial"}</span><span class="meta r-desc">${esc(trunc(cleanText(c.description),140))}</span></button>`).join("");
  box.querySelectorAll("button").forEach(b=>b.onclick=()=>{$id("mangaClaim").value=b.dataset.i;renderMangaRoster();$id("mangaTry").click()});
 }
 const oldMangaLoad=mangaLoadDefendants;

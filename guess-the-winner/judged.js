@@ -67,11 +67,11 @@ async function bracket(chain,bountyId,claims,onStep){
 }
 const style=document.createElement("style");
 style.textContent=`
-.judged{margin:22px 0}.judged-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.judged{margin:22px 0}.judged-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}.judged-grid>*{min-width:0}.judged-card{overflow:hidden;overflow-wrap:anywhere}
 .judged-card{border:1px solid rgba(233,196,106,.35);background:rgba(255,248,231,.055);border-radius:20px;padding:16px}
 .judged-card h3{margin:0 0 8px}.judged-card p{color:var(--muted,#c3d4bf);line-height:1.45}
 .judged-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}.judged-table th,.judged-table td{border-bottom:1px solid rgba(255,255,255,.12);padding:9px;text-align:left;vertical-align:top}
-.judged-scroll{overflow:auto}.judged-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.judged-scroll{overflow:auto}.judged-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}.judged-kpis>*{min-width:0;overflow-wrap:anywhere}
 .judged-kpi{background:rgba(0,0,0,.22);border-radius:16px;padding:12px}.judged-kpi b{display:block;font-size:24px;color:var(--acc)}
 .judged details{margin-top:12px}.judged summary{cursor:pointer;font-weight:800}
 body.judged-large{font-size:19px}body.judged-large button,body.judged-large input,body.judged-large select{font-size:18px}
@@ -282,7 +282,7 @@ async function loadArena(){
 function renderArena(){
  const a=state.arena;if(!a)return;
  el("judgedArenaMeta").textContent=a.d.claims.length+" live claims · $"+(Number(a.d.priceUsd)||0).toFixed(2)+" · "+(a.d.acceptingClaims?"accepting":"closed");
- el("judgedArenaOut").innerHTML=`<div class="judged-grid">${a.d.claims.map(c=>{const urls=judgedExtractUrls((c.title||"")+" "+(c.description||""));return`<article class="judged-card arena-card" aria-pressed="${String(a.pick)===String(c.claimId)}"><h3>#${esc(c.claimId)} ${esc(displayTitle(c))}</h3><p>${esc(cleanText(c.description).slice(0,180)||"No description text.")}</p><p class="meta">${esc(c.farcasterHandle||c.twitterHandle||c.issuerAddress||"")}</p><div class="row"><button class="ghost" data-arena-pick="${esc(c.claimId)}">${String(a.pick)===String(c.claimId)?"★ Your prediction":"Predict this"}</button>${urls[0]?`<a class="ghost" href="${esc(urls[0])}" target="_blank" rel="noopener">Evidence ↗</a>`:""}</div></article>`}).join("")}</div>${a.champion?`<div class="verdict">🤖 ChatEVM bracket champion: <b>#${esc(a.champion.claimId)} ${esc(displayTitle(a.champion))}</b> after ${a.duels.length} duels. ${a.pick?("Your prediction #"+esc(a.pick)+(String(a.pick)===String(a.champion.claimId)?" matches the model.":" differs from the model.")):""}</div>`:""}`;
+ el("judgedArenaOut").innerHTML=`<div class="judged-grid">${a.d.claims.map(c=>{const urls=judgedExtractUrls((c.title||"")+" "+(c.description||""));return`<article class="judged-card arena-card" aria-pressed="${String(a.pick)===String(c.claimId)}"><h3>#${esc(c.claimId)} ${esc(displayTitle(c))}</h3><p>${esc(cleanText(c.description).length>180?cleanText(c.description).slice(0,180).replace(/\s+\S*$/,"")+"…":cleanText(c.description)||"No description text.")}</p><p class="meta">${esc(c.farcasterHandle||c.twitterHandle||(String(c.issuerAddress||"").length>14?String(c.issuerAddress).slice(0,6)+"…"+String(c.issuerAddress).slice(-4):c.issuerAddress||""))}</p><div class="row"><button class="ghost" data-arena-pick="${esc(c.claimId)}">${String(a.pick)===String(c.claimId)?"★ Your prediction":"Predict this"}</button>${urls[0]?`<a class="ghost" href="${esc(urls[0])}" target="_blank" rel="noopener">Evidence ↗</a>`:""}</div></article>`}).join("")}</div>${a.champion?`<div class="verdict">🤖 ChatEVM bracket champion: <b>#${esc(a.champion.claimId)} ${esc(displayTitle(a.champion))}</b> after ${a.duels.length} duels. ${a.pick?("Your prediction #"+esc(a.pick)+(String(a.pick)===String(a.champion.claimId)?" matches the model.":" differs from the model.")):""}</div>`:""}`;
  el("judgedArenaOut").querySelectorAll("[data-arena-pick]").forEach(b=>b.onclick=()=>{state.arena.pick=b.dataset.arenaPick;store.set("gtw-1601-prediction",state.arena.pick);award("prediction","Rival predictor");renderArena()});
 }
 el("judgedArenaLoad").onclick=async()=>{try{await loadArena()}catch(e){el("judgedArenaMeta").textContent="⚠️ "+e.message}};
