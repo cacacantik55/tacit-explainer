@@ -135,14 +135,14 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 <button class="ghost" id="huntBtn">🧭 Hunt + rescue</button><span class="meta" id="huntMeta"></span></div>
 <div id="huntOut"></div></details>
 
-<div class="panel"><h2 style="margin-top:0">🧪 The Lab: tribunal, forge, critic, inspector</h2>
+<div class="panel"><h2 style="margin-top:0">🧪 The Lab: tribunal, dare, manga court, forge, critic, inspector</h2>
 <p class="meta">The same building blocks as the strongest protocol-lab entries, rebuilt inside the game: judge any bounty, forge a real one, critique a claim NFT, inspect the token budget. Everything below runs live against Ethereum L1 and the PoidhV3 contracts. No backend, no keys.</p>
 <div class="labgrid">
 <section class="lab"><h3>⚖️ Tribunal Lab</h3>
 <p class="meta">Point it at any poidh bounty. The claim list is cross-checked against the PoidhV3 contract (<code>bountyClaims</code> walk), each claim is compressed to a short prompt, and ChatEVM answers every one via <code>replay()</code>-style deterministic calls pinned to one shared L1 block. Ranking rule, printed and deliberately arbitrary: score = first 32 bits of <code>sha256(reply)</code> mod 10,000. If the issuer already paid someone, the human winner is outlined.</p>
 <div class="row"><select id="tribChain"><option>base</option><option>arbitrum</option></select>
 <input id="tribId" placeholder="bounty id or poidh URL" style="flex:1;min-width:170px">
-<button class="ghost" id="tribBtn">Run tribunal</button></div>
+<button class="ghost" id="tribBtn">Run tribunal</button></div><div class="row" style="margin-top:8px"><span class="meta">Presets:</span><button class="ghost preset" data-preset="1601">#1601</button><button class="ghost preset" data-preset="1592">#1592</button><button class="ghost preset" data-preset="1588">#1588</button><button class="ghost preset" data-preset="1585">#1585</button><button class="ghost preset" data-preset="1586">#1586</button><button class="ghost preset" data-preset="1583">#1583</button><button class="ghost preset" data-preset="1578">#1578</button><button class="ghost preset" data-preset="1577">#1577</button></div>
 <p class="meta" id="tribMeta"></p><div id="tribOut"></div></section>
 
 <section class="lab"><h3>⚒️ Forge Lab</h3>
@@ -159,6 +159,20 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 <button class="ghost" id="forgeLabSend">Send with my wallet</button></div>
 <p class="meta" id="forgeLabStatus">Preview appears here before anything is signed.</p></section>
 
+<section class="lab"><h3>🎲 Dare Lab + sequels + authorship board</h3>
+<p class="meta">ChatEVM writes a real-world dare in three draws; the clearest line is kept, the last seed byte picks the proof mode, and prompt+seed are embedded in the Forge draft so anyone can replay authorship on L1. Sequels feed a finished bounty's winning claim back to the model. The board scans recent Base bounties for dare markers and replays each one.</p>
+<div class="row"><input id="darePrompt" placeholder="tell the model about your day, e.g. rainy market morning" style="flex:1;min-width:190px"><button class="ghost" id="dareBtn">Draw a dare ×3</button></div>
+<p class="meta" id="dareMeta"></p><div id="dareOut"></div>
+<div class="row" style="margin-top:10px"><select id="seqChain"><option>base</option><option>arbitrum</option></select><input id="seqId" placeholder="finished bounty id for sequel" style="flex:1;min-width:150px"><button class="ghost" id="seqBtn">Write sequel dare</button></div>
+<div class="row" style="margin-top:10px"><input id="dareCheckId" placeholder="check Base bounty id / URL" style="flex:1;min-width:150px"><button class="ghost" id="dareCheckBtn">Verify authorship</button><button class="ghost" id="dareBoardBtn">Scan dare board</button></div>
+<p class="meta" id="dareBoardMeta"></p><div id="dareBoardOut"></div></section>
+
+<section class="lab"><h3>📺 Manga Court Lab</h3>
+<p class="meta">Put any claim on trial as a four-panel comic: defendant card with submitter handle, briefcase unseal, retro TV preview of the live app/proof, evidence checklist meter, ChatEVM testimony with RE-ASK L1 + copyable cast call, gavel ruling, share to X/Farcaster. Human voters still decide the real winner.</p>
+<div class="row"><select id="mangaChain"><option>base</option><option>arbitrum</option><option value="ethereum">ethereum</option></select><input id="mangaId" value="1601" placeholder="bounty id" style="flex:1;min-width:120px"><button class="ghost" id="mangaLoad">Load defendants</button></div>
+<div class="row" style="margin-top:8px"><select id="mangaClaim" style="flex:1;min-width:190px"></select><button class="ghost" id="mangaTry">💼 Unseal + cross-examine</button></div>
+<p class="meta" id="mangaMeta"></p><div id="mangaOut"></div></section>
+
 <section class="lab"><h3>🎨 NFT Critic Lab</h3>
 <p class="meta">Enter an on-chain claim token ID. The claim text is read from PoidhV3 <code>claims(id)</code>, the media from the poidh NFT contract <code>tokenURI(id)</code>, and ChatEVM critiques it through three lenses. Raw replies verbatim, proof copyable.</p>
 <div class="row"><select id="nftChain"><option>base</option><option>arbitrum</option></select>
@@ -171,7 +185,7 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 <input id="bpeInput" placeholder="type a prompt, e.g. who wins this bounty" style="width:100%">
 <div id="bpeOut" style="margin-top:10px"></div>
 <p class="meta" style="margin-top:14px"><b>Model card.</b> Oracle <code>0xC5Cb…be07</code> · front-door <code>0x3165…1c6d0</code> (<code>chat</code>/<code>replay</code>/<code>card</code>) · minter <code>0x6186…e1F34</code> · ~200k parameters, ~12-token window, free <code>eth_call</code>, deterministic per seed.</p>
-<div class="row"><button class="ghost" id="pingBtn">Ping the model</button><span class="meta" id="pingMeta"></span></div>
+<div class="row"><button class="ghost" id="pingBtn">Ping the model</button><button class="ghost" id="cardBtn">Read card() live</button><span class="meta" id="pingMeta"></span></div>
 <div class="verdict" id="pingOut" hidden></div>
 <p class="meta" style="margin-top:14px"><b>Custom L1 RPC</b> (optional, CORS-enabled HTTPS, kept for this browser session only):</p>
 <div class="row"><input id="rpcInput" placeholder="https://your-ethereum-rpc.example" style="flex:1;min-width:200px">
@@ -1113,6 +1127,54 @@ $("rpcSave").onclick=()=>{
  $("rpcMeta").textContent="✅ Saved for this session — duels will try it first.";
 };
 
+// --- Dare Lab / Manga Court / presets / card() (original code) ---
+const PROOF_MODES=[["photograph it","an original photo you took"],["act it out","a short clip of you doing it"],["make it","a photo of the thing you made"],["find it","a photo of it where you found it"],["do it for someone","a photo of the kindness, with permission"]];
+let lastDare=null;
+function dareScore(r){const w=r.trim().split(/\s+/).filter(Boolean).length;return Math.min(w,14)-Math.abs(r.length-55)/30-(/[^\x20-\x7e]/.test(r)?3:0)}
+async function drawDare(raw,source){
+ const prompt=distillPrompt(raw)||"today outside";
+ const pinned=await fetchBlockInfo();
+ const draws=await Promise.all([0,1,2].map(async i=>{
+  let p=prompt,v=null;const seed=await sha256hex(`guess-the-winner-dare:${prompt}:${i}:${Date.now()}`);
+  for(let a=0;a<6&&!v;a++){try{v=await chatCall(seed,p,pinned)}catch(e){if(!e.revert||!p.includes(" "))throw e;p=p.split(" ").slice(0,-1).join(" ")}}
+  return{...v,draw:i+1,score:dareScore(v.reply)};
+ }));
+ draws.sort((a,b)=>b.score-a.score);
+ const best=draws[0],mode=PROOF_MODES[parseInt(best.seed.slice(-2),16)%PROOF_MODES.length];
+ lastDare={...best,mode,source:source||"your prompt"};
+ $("forgeLabTitle").value=`ChatEVM dare: ${best.reply.slice(0,64)}`;
+ $("forgeLabDesc").value=`ChatEVM, the 200k-parameter model inside Ethereum, wrote this dare: "${best.reply}"\n\nProof mode (picked by the last byte of ChatEVM's seed): ${mode[0]} — claim with ${mode[1]}. Original proof only, no AI, no downloads. One claim per person.\n\nAuthorship proof: prompt "${best.prompt}" seed 0x${best.seed} — replay(prompt, seed) on ChatEVM 0x3165ad535cfde975687fcb1999a7b6f8e9b1c6d0 returns the same line. Marker: guess-the-winner-dare prompt=${encodeURIComponent(best.prompt)} seed=${best.seed}`;
+ const share=location.origin+location.pathname+"?darePrompt="+encodeURIComponent(best.prompt)+"&dareSeed="+best.seed;
+ $("dareOut").innerHTML=`<div class="verdict">🎲 <b>ChatEVM dare:</b> “${escapeHtml(best.reply)}”\nProof mode: <b>${escapeHtml(mode[0])}</b> — claim with ${escapeHtml(mode[1])} (seed last byte 0x${best.seed.slice(-2)}).\nThree draws on L1 block ${best.block}: ${draws.map(d=>`#${d.draw} “${escapeHtml(d.reply)}”`).join(" · ")}\nPrompt “${escapeHtml(best.prompt)}” · seed 0x${best.seed}\nForge Lab draft below is filled with title, proof mode and authorship marker — dry-run it, then send only from your own wallet if you choose.\n<button class="ghost" style="padding:4px 12px" id="dareShare">Copy dare replay link</button> <button class="ghost" style="padding:4px 12px" id="dareVerify">Verify authorship via replay()</button> <span class="meta" id="dareVerifyMeta"></span></div>`;
+ $("dareShare").onclick=async()=>{try{await navigator.clipboard.writeText(share);$("dareVerifyMeta").textContent="✅ replay link copied"}catch(e){prompt("Copy dare replay link:",share)}};
+ $("dareVerify").onclick=async()=>{try{const{result}=await rpcCall(FRONTDOOR,replayCalldata(best.seed,best.prompt));const reply=decodeReplayReply(result);$("dareVerifyMeta").textContent=`replay() → “${reply}” `+(reply===best.reply?"identical = authorship proven ✅":"differs — report this!")}catch(e){$("dareVerifyMeta").textContent="⚠️ "+e.message}};
+ return best;
+}
+$("dareBtn").onclick=async()=>{const b=$("dareBtn");b.disabled=true;$("dareMeta").textContent="three ChatEVM draws on L1…";try{await drawDare($("darePrompt").value.trim()||"rainy market morning");$("dareMeta").textContent="clearest draw kept; Forge draft filled below"}catch(e){$("dareMeta").textContent="⚠️ "+e.message}b.disabled=false};
+$("seqBtn").onclick=async()=>{const chain=$("seqChain").value,id=parseInt($("seqId").value,10);if(!Number.isInteger(id)||id<=0){$("dareMeta").textContent="Enter a finished bounty id.";return}$("dareMeta").textContent="reading winning claim…";try{const d=await fetchBountyData(chain,id);if(!d||!d.winningClaim)throw new Error("That bounty has no winner yet.");const w=d.claims.find(c=>c.claimId===d.winningClaim.claimId)||d.winningClaim;await drawDare(displayTitle(w)+" sequel","sequel to "+chain+" #"+id);$("dareMeta").textContent=`sequel dare from winning claim #${w.claimId} of ${chain} #${id}; Forge draft filled`}catch(e){$("dareMeta").textContent="⚠️ "+e.message}};
+async function verifyDareMarker(d){
+ const m=String(d.description||"").match(/guess-the-winner-dare prompt=(\S+) seed=([0-9a-f]{64})/i)||String(d.description||"").match(/prompt\s+"([^"]+)"\s+seed\s+0x([0-9a-f]{64})/i);
+ if(!m)return null;
+ const prompt=decodeURIComponent(m[1]),seed=m[2].toLowerCase();
+ const{result}=await rpcCall(FRONTDOOR,replayCalldata(seed,prompt));
+ const reply=decodeReplayReply(result);
+ return{prompt,seed,reply,genuine:String(d.description).includes(reply)||String(d.title).includes(reply.slice(0,40))};
+}
+$("dareCheckBtn").onclick=async()=>{const raw=$("dareCheckId").value.trim(),m=raw.match(/bounty\/(\d+)/),id=m?+m[1]:parseInt(raw,10);if(!Number.isInteger(id)||id<=0){$("dareBoardMeta").textContent="Enter a Base bounty id or URL.";return}$("dareBoardMeta").textContent="checking authorship on L1…";try{const d=await fetchBountyData("base",id);if(!d)throw new Error("Bounty not found.");const v=await verifyDareMarker(d);$("dareBoardOut").innerHTML=v?`<div class="verdict">${v.genuine?"✅ Genuine ChatEVM dare":"⚠️ Marker found but reply not in bounty text — treat as fake"}: replay("${escapeHtml(v.prompt)}", 0x${v.seed.slice(0,10)}…) → “${escapeHtml(v.reply)}”\n<a href="https://poidh.xyz/base/bounty/${id}" target="_blank" rel="noopener">Base #${id} ${escapeHtml(cleanText(d.title).slice(0,70))}</a></div>`:`<div class="verdict">No dare authorship marker in Base #${id} — cannot prove ChatEVM wrote it.</div>`;$("dareBoardMeta").textContent="done"}catch(e){$("dareBoardMeta").textContent="⚠️ "+e.message}};
+$("dareBoardBtn").onclick=async()=>{const b=$("dareBoardBtn");b.disabled=true;$("dareBoardMeta").textContent="scanning recent Base bounties for dare markers…";try{let latest=1601;for(let i=0;i<100;i++){if(!await fetchBountyData("base",latest+1))break;latest++}const ids=[];for(let i=latest;i>latest-60;i--)ids.push(i);const all=await fetchManyBounties("base",ids);const marked=all.filter(d=>/guess-the-winner-dare|ChatEVM dare|authorship proof/i.test((d.title||"")+" "+(d.description||"")));const rows=[];for(const d of marked.slice(0,8)){try{const v=await verifyDareMarker(d);rows.push(`<div class="verdict">${v&&v.genuine?"✅ genuine":"⚠️ unverified"} <a href="https://poidh.xyz/base/bounty/${d.id}" target="_blank" rel="noopener">#${d.id} ${escapeHtml(cleanText(d.title).slice(0,70))}</a>${v?` — replay → “${escapeHtml(v.reply)}”`:" — no replay marker"}</div>`)}catch(e){rows.push(`<div class="verdict">⚠️ #${d.id} check failed: ${escapeHtml(e.message)}</div>`)}}$("dareBoardOut").innerHTML=rows.join("")||`<div class="verdict">No dare-marked bounties in the newest 60 Base bounties (#${latest-59}–#${latest}) yet. Draw one above and forge it — it will appear here after posting.</div>`;$("dareBoardMeta").textContent=`board scanned to Base #${latest}; every marked dare replay-checked on L1`}catch(e){$("dareBoardMeta").textContent="⚠️ "+e.message}b.disabled=false};
+let mangaData=null;
+$("mangaLoad").onclick=async()=>{const chain=$("mangaChain").value,id=parseInt($("mangaId").value,10);if(!Number.isInteger(id)||id<=0){$("mangaMeta").textContent="Enter a bounty id.";return}$("mangaMeta").textContent="loading defendants…";try{const d=await fetchBountyData(chain,id);if(!d||!d.claims?.length)throw new Error("No claims found.");mangaData={chain,id,d};$("mangaClaim").innerHTML=d.claims.map((c,i)=>`<option value="${i}">#${c.claimId} ${escapeHtml(displayTitle(c).slice(0,60))}</option>`).join("");$("mangaMeta").textContent=`${d.claims.length} defendants loaded from ${chain} #${id}`}catch(e){$("mangaMeta").textContent="⚠️ "+e.message}};
+$("mangaTry").onclick=async()=>{if(!mangaData){await $("mangaLoad").onclick();if(!mangaData)return}const{chain,id,d}=mangaData,c=d.claims[+$("mangaClaim").value||0];const desc=String(c.description||"");const urls=[...desc.matchAll(/https?:\/\/[^\s)]+/g)].map(x=>x[0]);const live=urls.find(u=>!/github\.com|poidh\.xyz|chatevm/.test(u))||urls[0]||"";const checks=[["live app link",!!live],["GitHub repo",/github\.com/.test(desc)],["OG image",/og\.png|og image/i.test(desc)],["ChatEVM credit",/chatevm/i.test(desc)],["poidh credit",/poidh/i.test(desc)],["proof image",!!c.uri]];const score=checks.filter(x=>x[1]).length;$("mangaMeta").textContent="💼 briefcase unsealed — ChatEVM testifying on L1…";try{const v=await askModel(displayTitle(c),"guess-the-winner-manga:"+chain+":"+id+":"+c.claimId);const ruling=score>=5?"NOT GUILTY of being boring":score>=3?"GUILTY of minor paperwork crimes":"GUILTY — evidence missing";const shareText=`Manga Court verdict on poidh #${id} claim #${c.claimId}: ${ruling}. ChatEVM said "${v.reply}"`;const img=await resolveImage(c).catch(()=>null);$("mangaOut").innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+<div class="lens"><div class="who">📖 Panel 1 · Defendant</div><div style="font-size:34px">🧑‍⚖️</div><b>${escapeHtml(displayTitle(c).slice(0,70))}</b><div class="meta">claim #${c.claimId} · ${escapeHtml(c.farcasterHandle||c.twitterHandle||c.issuerAddress||"")}</div>${img?`<img class="nftmedia" src="${escapeHtml(img)}" alt="proof" referrerpolicy="no-referrer" onerror="this.remove()">`:""}</div>
+<div class="lens"><div class="who">💼 Panel 2 · Evidence</div>${checks.map(x=>`<div>${x[1]?"✅":"❌"} ${x[0]}</div>`).join("")}<div class="bar"><i style="width:${score/checks.length*100}%"></i></div><div class="meta">Evidence Duel Meter ${score}/${checks.length} (checklist printed, not model wisdom)</div></div>
+<div class="lens"><div class="who">📺 Panel 3 · Retro TV</div>${live?`<iframe src="${escapeHtml(live)}" sandbox="allow-scripts allow-same-origin" loading="lazy" style="width:100%;height:180px;border:2px solid #888;border-radius:8px;background:#000"></iframe><div class="meta"><a href="${escapeHtml(live)}" target="_blank" rel="noopener">${escapeHtml(live.slice(0,60))}</a></div>`:'<div class="meta">No live URL extracted from claim.</div>'}</div>
+<div class="lens"><div class="who">🔨 Panel 4 · Ruling</div><div class="say">“${escapeHtml(v.reply)}”</div><div class="meta">asked “${escapeHtml(v.prompt)}” · L1 block ${v.block} · seed 0x${v.seed.slice(0,10)}…</div><b>${ruling}</b><div class="row" style="margin-top:8px"><button class="ghost" id="mangaReask">RE-ASK L1</button><button class="ghost" id="mangaCast">Copy cast call</button></div><div class="row" style="margin-top:8px"><a target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(shareText)}">Share verdict to X ↗</a><a target="_blank" rel="noopener" href="https://warpcast.com/~/compose?text=${encodeURIComponent(shareText)}">Share to Farcaster ↗</a></div><div class="meta">Human voters decide the real winner.</div></div></div>`;
+$("mangaReask").onclick=()=>$("mangaTry").click();
+$("mangaCast").onclick=async()=>{const cmd=`cast call ${FRONTDOOR} ${replayCalldata(v.seed,v.prompt)} --rpc-url https://ethereum.publicnode.com`;try{await navigator.clipboard.writeText(cmd);$("mangaMeta").textContent="✅ cast call copied"}catch(e){prompt("Copy cast call:",cmd)}};
+$("mangaMeta").textContent="🔨 gavel down — verdict card ready to share"}catch(e){$("mangaMeta").textContent="⚠️ "+e.message}};
+document.querySelectorAll(".preset").forEach(b=>b.onclick=()=>{$("tribChain").value="base";$("tribId").value=b.dataset.preset;$("tribBtn").click()});
+$("cardBtn").onclick=async()=>{$("pingMeta").textContent="reading card() on L1…";try{const{result,rpc,block}=await rpcCall(FRONTDOOR,"0x9ec8f8aa");const hex=String(result).slice(2);let text="";try{text=decodeAbiString(hex,parseInt(hex.slice(0,64),16)*2)}catch(e){text=hexToText(hex).replace(/[^\x20-\x7e\n]/g," ").trim()}$("pingOut").hidden=false;$("pingOut").textContent=`card() live from ChatEVM front-door (L1 block ${block}, via ${rpc}):\n${text.slice(0,1200)}`;$("pingMeta").textContent="model card read on-chain"}catch(e){$("pingMeta").textContent="⚠️ "+e.message}};
+
 renderLifetime();renderResume();
 document.addEventListener("keydown",e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return;
@@ -1147,6 +1209,7 @@ fetchTimeout("https://poidh.xyz/base/bounty/1601/data",{},15000).then(r=>r.json(
  if(d&&Array.isArray(d.claims)&&Number.isFinite(Number(d.amount)))$("fieldBadge").textContent=`poidh bounty #1601 live · ${(Number(d.amount)/1e18).toFixed(4)} ETH · ${d.claims.length} rival claims and counting`;
 }).catch(()=>{});
 const q=new URLSearchParams(location.search);
+if(q.get("darePrompt")&&/^[0-9a-f]{64}$/i.test(q.get("dareSeed")||"")){(async()=>{try{const{result}=await rpcCall(FRONTDOOR,replayCalldata(q.get("dareSeed").toLowerCase(),q.get("darePrompt")));const reply=decodeReplayReply(result);$("dareOut").innerHTML=`<div class="verdict">🎲 Shared dare replayed from L1: prompt “${escapeHtml(q.get("darePrompt"))}” → ChatEVM “${escapeHtml(reply)}” — authorship proven by replay(), no server involved.</div>`}catch(e){$("dareMeta").textContent="⚠️ dare replay: "+e.message}})()}
 if(q.get("match")){
  const seed=q.get("match").replace(/[^a-zA-Z0-9-]/g,"").slice(0,40);
  const rounds=Math.min(10,Math.max(1,+q.get("rounds")||5));
