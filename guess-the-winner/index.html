@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://guess-the-winner-red.vercel.app/og.png">
-<meta name="theme-color" content="#0b0e1a"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/og.png"><link rel="preconnect" href="https://poidh.xyz"><link rel="preconnect" href="https://ethereum.publicnode.com"><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+<meta name="theme-color" content="#0b0e1a"><link rel="manifest" href="/manifest.webmanifest"><link rel="preconnect" href="https://poidh.xyz"><link rel="preconnect" href="https://ethereum.publicnode.com"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
 <style>
 :root{--bg:#0b0e1a;--card:#151a30;--card2:#1c2342;--ink:#f2f4ff;--mut:#9aa3c7;--acc:#ffd166;--acc2:#6ee7b7;--line:#2a3260}
 *{box-sizing:border-box}body{margin:0;font-family:ui-rounded,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#26306b,transparent),radial-gradient(800px 400px at 0 110%,#3b1d5e,transparent),var(--bg);color:var(--ink)}
@@ -27,7 +27,7 @@ h1{font-size:clamp(34px,6vw,58px);line-height:1.02;margin:26px 0 10px}h1 em{colo
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 button{background:var(--acc);color:#201600;border:0;border-radius:999px;padding:12px 20px;font-weight:800;cursor:pointer;font-size:15px}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
-button:disabled{opacity:.45;cursor:wait}
+button:disabled{opacity:.45;cursor:wait}.claim:disabled{opacity:1;cursor:default}.claim:disabled:hover{transform:none}
 select,input{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:15px}
 .meta{color:var(--mut);font-size:14px}.meta a{color:var(--acc2)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:16px}
@@ -50,7 +50,7 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 .challenge{border:1px solid var(--acc);background:rgba(255,209,102,.1);border-radius:14px;padding:12px 14px;margin:0 0 14px;font-weight:700}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.steps div{border:1px solid var(--line);border-radius:14px;padding:12px;background:rgba(21,26,48,.6);font-size:14px}.steps b{color:var(--acc);display:block;margin-bottom:4px}@media(max-width:640px){.steps{grid-template-columns:1fr}}
 .progress{height:10px;background:var(--card2);border-radius:99px;overflow:hidden}.progress i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc));transition:.4s}
-@media(max-width:640px){.scorebar{grid-template-columns:repeat(3,1fr)}.score b{font-size:26px}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+@media(max-width:640px){.wrap{padding:14px 10px 48px}.scorebar{grid-template-columns:repeat(3,1fr);gap:8px}.score{padding:10px 4px}.score b{font-size:26px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.claim img,.claim .ph{height:128px}.claim .body{padding:10px}.claim h3{font-size:14px}.panel{padding:14px}button{padding:11px 14px}}
 :focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.claim:hover{transform:none}.stamp{transform:none}}
 .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}.confetti i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:fall 1.6s ease-in forwards}@keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
@@ -113,12 +113,12 @@ footer{color:var(--mut);font-size:14px;line-height:1.7;margin-top:30px}footer a{
 const ORACLE="0xC5Cb14579c360E560d68De0fd4A50F265813be07";
 const FRONTDOOR="0x3165ad535cfde975687fcb1999a7b6f8e9b1c6d0";
 const MINTER="0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34";
-const RPCS=["https://ethereum.publicnode.com","https://eth.drpc.org","https://1rpc.io/eth","https://cloudflare-eth.com"];
+const RPCS=["https://ethereum.publicnode.com","https://eth.drpc.org","https://ethereum-rpc.publicnode.com","https://rpc.mevblocker.io","https://eth-pokt.nodies.app"];
 const POIDHV3="0x5555Fa783936C260f77385b4E153B9725feF1719";
 const CHAIN_RPCS={base:["https://base.publicnode.com","https://base.drpc.org","https://mainnet.base.org"],arbitrum:["https://arbitrum.publicnode.com","https://arbitrum.drpc.org","https://arb1.arbitrum.io/rpc"]};
 const POOL=[["base",1565],["base",1568],["base",1576],["base",1552],["base",1542],["base",1573],["arbitrum",290],["arbitrum",243],["arbitrum",341],["arbitrum",245],["arbitrum",236],["arbitrum",221],["arbitrum",198],["arbitrum",199]];
 const $=id=>document.getElementById(id);
-let game=null;
+let game=null, roundToken=0;
 function shuffle(a,rng=Math.random){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function seededRand(seed){let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^h>>>15,2246822507);h^=h>>>13;return(h>>>0)/4294967296}}
 async function sha256hex(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
@@ -127,15 +127,19 @@ function cleanText(s){return String(s??"").replace(/https?:\/\/\S+/g,"").replace
 function displayTitle(c){const t=cleanText(c.title);return t?t.slice(0,90):"Photo claim #"+c.claimId}
 async function fetchTimeout(url,opts={},ms=15000){const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);try{return await fetch(url,{...opts,signal:ctl.signal})}finally{clearTimeout(t)}}
 async function rpcRaw(url,method,params){
- const r=await fetchTimeout(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})},20000);
- const j=await r.json(); if(j.error)throw new Error(j.error.message||"rpc error"); return j.result;
+ const r=await fetchTimeout(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})},9000);
+ if(!r.ok)throw new Error("RPC HTTP "+r.status);
+ const j=await r.json();
+ if(j.error){const m=j.error.message||"rpc error";const e=new Error(m);e.revert=/revert/i.test(m);throw e}
+ if(j.result===undefined||j.result===null)throw new Error("empty RPC result");
+ return j.result;
 }
 async function fetchBlockInfo(){
  let last;
  for(const url of RPCS){try{
   const blockHex=await rpcRaw(url,"eth_blockNumber",[]);
   return{rpc:url,block:parseInt(blockHex,16),blockHex};
- }catch(e){last=e.name==="AbortError"?"timeout":e.message}}
+ }catch(e){if(e.revert)throw e;last=e.name==="AbortError"?"timeout":e.message}}
  throw new Error("All Ethereum RPCs refused the block lookup ("+last+"). Try again in a moment.");
 }
 async function rpcCall(to,data,pinned){
@@ -147,10 +151,10 @@ async function rpcCall(to,data,pinned){
   const result=await rpcRaw(url,"eth_call",[{to,data,gas:"0x1c9c380"},blockHex]);
   if(result) return{result,rpc:url,block:parseInt(blockHex,16),blockHex,ms:Math.round(performance.now()-t0)};
   last="empty result";
- }catch(e){last=e.name==="AbortError"?"timeout":e.message}}
+ }catch(e){if(e.revert)throw e;last=e.name==="AbortError"?"timeout":e.message}}
  throw new Error("All Ethereum RPCs refused the call ("+last+"). Try again in a moment.");
 }
-function hexToText(h){const b=new Uint8Array(h.match(/.{2}/g).map(x=>parseInt(x,16)));return new TextDecoder().decode(b)}
+function hexToText(h){const pairs=String(h||"").match(/.{2}/g)||[];const b=new Uint8Array(pairs.map(x=>parseInt(x,16)));return new TextDecoder().decode(b)}
 async function verifyWinnerOnChain(chain,d){
  const rpcs=CHAIN_RPCS[chain]; if(!rpcs||d.onChainId==null)return null;
  const data="0xdc2f8744"+Number(d.onChainId).toString(16).padStart(64,"0"); // bounties(uint256)
@@ -168,8 +172,10 @@ async function chatCall(seed,prompt,pinned){
  const msg=[...new TextEncoder().encode(prompt)].map(x=>x.toString(16).padStart(2,"0")).join("");
  const data="0x"+seed+msg;
  const{result,rpc,block,blockHex,ms}=await rpcCall(ORACLE,data,pinned);
- const hex=result.slice(2);
+ const hex=String(result||"").slice(2);
+ if(hex.length<128)throw new Error("ChatEVM returned an empty reply. Try again.");
  const readLen=parseInt(hex.slice(0,64),16), replyLen=parseInt(hex.slice(64,128),16);
+ if(!Number.isFinite(readLen)||!Number.isFinite(replyLen)||128+(readLen+replyLen)*2>hex.length)throw new Error("ChatEVM reply could not be decoded. Try again.");
  const read=hexToText(hex.slice(128,128+readLen*2));
  const reply=hexToText(hex.slice(128+readLen*2,128+(readLen+replyLen)*2));
  const receipt=await sha256hex(seed+"|"+prompt+"|"+reply+"|"+block);
@@ -177,28 +183,49 @@ async function chatCall(seed,prompt,pinned){
 }
 const STOP=new Set("the a an and or of for to in on my i me this that with from is are was were be it its at by as so very really just photo pic picture claim poidh bounty".split(" "));
 function duelWord(c,used){
- const words=cleanText(c.title).toLowerCase().replace(/[^a-z\s-]/g," ").split(/[\s-]+/).filter(w=>w.length>=3&&!STOP.has(w));
- words.sort((a,b)=>b.length-a.length);
- for(const w of words)if(!used.has(w))return w.slice(0,14);
- return "claim"+c.claimId;
+ const pickFrom=text=>{
+  const words=[...new Set(cleanText(text).toLowerCase().replace(/[^a-z\s-]/g," ").split(/[\s-]+/).filter(w=>w.length>=3&&w.length<=10&&!STOP.has(w)))];
+  // Short words first: two long unknown words blow the model's ~12-token
+  // window and the duel reverts on L1 (verified live). 4-8 chars is safest.
+  words.sort((a,b)=>Math.abs(a.length-6)-Math.abs(b.length-6)||b.length-a.length);
+  for(const w of words)if(!used.has(w))return w;
+  return null;
+ };
+ return pickFrom(c.title)||pickFrom(c.description)||("pick"+String(c.claimId).slice(-2));
 }
 async function duel(chain,bountyId,a,b,pinned){
- const used=new Set();const wa=duelWord(a,used);used.add(wa);const wb=duelWord(b,used);
- const prompt=wa+" or "+wb;
+ const used=new Set();let wa=duelWord(a,used);used.add(wa);let wb=duelWord(b,used);
  const seed=await sha256hex(`guess-the-winner-duel:${chain}:${bountyId}:${a.claimId}:${b.claimId}`);
- const v=await chatCall(seed,prompt,pinned);
+ let prompt=wa+" or "+wb, v=null, shrunkFrom=null;
+ // Even short-looking pairs can exceed the ~12-token window when both words
+ // are unknown to the tokenizer (verified: "wordmark or firework" reverts).
+ // Shrink the longer word and re-ask, disclosed in the proof drawer.
+ for(let attempt=0;attempt<8&&!v;attempt++){
+  try{v=await chatCall(seed,prompt,pinned)}
+  catch(e){
+   if(!e.revert)throw e;
+   if(!shrunkFrom)shrunkFrom=prompt;
+   if(wa.length>=wb.length&&wa.length>3)wa=wa.slice(0,-2);
+   else if(wb.length>3)wb=wb.slice(0,-2);
+   else if(wa.length>3)wa=wa.slice(0,-1);
+   else throw e;
+   prompt=wa+" or "+wb;
+  }
+ }
+ if(!v)throw new Error("ChatEVM duel kept reverting even after shrinking the prompt.");
  const reply=v.reply.toLowerCase();
  const hasA=new RegExp("\\b"+wa+"\\b").test(reply), hasB=new RegExp("\\b"+wb+"\\b").test(reply);
  let winner,how;
  if(hasA&&!hasB){winner=a;how="model named \""+wa+"\""}
  else if(hasB&&!hasA){winner=b;how="model named \""+wb+"\""}
  else{const h=await sha256hex(v.reply);winner=parseInt(h.slice(-1),16)%2===0?a:b;how="model named neither/both — disclosed tiebreak: sha256(reply) parity"}
- return{a,b,wa,wb,winner,how,...v};
+ return{a,b,wa,wb,winner,how,shrunkFrom,...v};
 }
 function ipfsToHttp(u){
- if(!u)return null;
+ if(!u||typeof u!=="string")return null;
  if(u.startsWith("ipfs://"))return "https://ipfs.io/ipfs/"+u.slice(7).replace(/^ipfs\//,"");
- if(/^https?:\/\//.test(u))return u;
+ if(u.startsWith("http://"))return "https://"+u.slice(7);
+ if(u.startsWith("https://")||u.startsWith("data:image/"))return u;
  return null;
 }
 const _imgCache=new Map(),_bountyCache=new Map();
@@ -208,22 +235,27 @@ async function resolveImage(c){
  const uri=ipfsToHttp(c.uri); if(!uri)return null;
  if(/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(uri))return uri;
  try{
-  const r=await fetchTimeout(uri,{},12000); if(!r.ok)return null;
+  const r=await fetchTimeout(uri,{},9000); if(!r.ok)return null;
   const ct=r.headers.get("content-type")||"";
   if(ct.startsWith("image/"))return uri;
   const m=await r.json();
-  return ipfsToHttp(m.image||m.image_url||m.animation_url||null);
+  const img=ipfsToHttp(m.image||m.image_url||null);
+  if(img)return img;
+  const anim=ipfsToHttp(m.animation_url||null);
+  return anim&&/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(anim)?anim:null;
  }catch(e){return null}
- })(); _imgCache.set(key,p); return p;
+ })(); _imgCache.set(key,p);
+ p.then(v=>{if(!v)_imgCache.delete(key)});
+ return p;
 }
 async function loadBounty(chain,id){
  const key=chain+"/"+id; if(_bountyCache.has(key))return _bountyCache.get(key);
  const p=(async()=>{
- const r=await fetchTimeout(`https://poidh.xyz/${chain}/bounty/${id}/data`,{},20000);
+ const r=await fetchTimeout(`https://poidh.xyz/${chain}/bounty/${id}/data`,{},12000);
  if(!r.ok)throw new Error("poidh returned "+r.status);
  const d=await r.json();
  if(!d.winningClaim)throw new Error("That bounty has no winner yet — pick a finished one.");
- if(!d.claims||d.claims.length<2)throw new Error("That bounty has too few claims for a game.");
+ if(!Array.isArray(d.claims)||d.claims.length<2)throw new Error("That bounty has too few claims for a game.");
  return d;
  })(); _bountyCache.set(key,p);
  p.catch(()=>_bountyCache.delete(key));
@@ -245,8 +277,11 @@ async function prefetchTour(){
   const b=$("tour"); if(b)b.textContent="⚡ 60-second judge tour (ready)";
  }catch(e){}
 }
-if("requestIdleCallback" in window)requestIdleCallback(()=>prefetchTour(),{timeout:2500});
-else setTimeout(prefetchTour,800);
+const _conn=navigator.connection;
+if(!(_conn&&(_conn.saveData||/2g/.test(_conn.effectiveType||"")))){
+ if("requestIdleCallback" in window)requestIdleCallback(()=>prefetchTour(),{timeout:2500});
+ else setTimeout(prefetchTour,800);
+}
 function updateScore(){
  $("sYou").textContent=game?game.you:0;$("sBot").textContent=game?game.bot:0;
  $("sYouSub").textContent=game?`${game.you} / ${game.played} correct`:"0 / 0 correct";
@@ -292,13 +327,15 @@ async function startGame(list,total,label,seedCards,opts={}){
  await nextRound();
 }
 async function nextRound(){
+ const token=++roundToken;
  $("next").hidden=true;$("share").hidden=true;$("copylink").hidden=true;$("challenge").hidden=true;$("forge").hidden=true;$("critic").hidden=true;$("reveal").innerHTML="";
  const cb=$("challengeBanner");if(game.target!==null){cb.hidden=false;cb.textContent=`⚔️ Challenge match: beat ${game.target}/${game.total} correct (ChatEVM scored ${game.targetBot??"?"}/${game.total} in this exact match). Same bounties, same cards, same duels.`}else cb.hidden=true;
  if(game.idx>=game.total||game.idx>=game.list.length){return finish()}
  const[chain,id]=game.list[game.idx];
  $("roundMeta").textContent=`Round ${game.idx+1} of ${game.total} · ${game.label} · streak 🔥 ${game.streak}`;
  $("bTitle").textContent="Loading bounty…";$("cards").innerHTML="";$("bMeta").textContent="";$("prompt").textContent="";
- let d; try{d=await loadBounty(chain,id)}catch(e){$("bTitle").textContent="⚠️ "+e.message;$("next").hidden=false;$("next").textContent="Skip →";game.idx++;saveMatch();return}
+ let d; try{d=await loadBounty(chain,id)}catch(e){if(token!==roundToken)return;$("bTitle").textContent="⚠️ "+e.message;$("prompt").textContent="That bounty could not be loaded. Skip to the next round.";$("next").hidden=false;$("next").textContent="Skip →";game.idx++;saveMatch();return}
+ if(token!==roundToken)return;
  game.current={chain,id,d};
  const winner=d.claims.find(c=>c.claimId===d.winningClaim.claimId)||d.winningClaim;
  const rng=game.seedCards?seededRand(game.seedCards+"-"+chain+"-"+id):Math.random;
@@ -307,15 +344,17 @@ async function nextRound(){
  const cards=shuffle([winner,...others.slice(0,n-1)],rng);
  game.cards=cards;game.winner=winner;game.picked=null;game.duels=[];
  $("bTitle").textContent=d.title;
- $("bMeta").textContent=`${chain} bounty #${id} · ${d.claims.length} claims · prize ${(Number(d.amount)/1e18).toFixed(4)} ETH · winner hidden until you pick`;
+ $("bMeta").textContent=`${chain} bounty #${id} · ${d.claims.length} claims · prize ${(Number(d.amount)/1e18).toFixed(Number(d.amount)/1e18<0.001?6:4)} ETH · winner hidden until you pick`;
  $("prompt").textContent="👉 Which claim did the issuer actually pay?";saveMatch();
  $("cards").innerHTML=cards.map((c,i)=>`<button class="claim" data-i="${i}">
    <div class="ph" id="ph${i}">🖼️</div>
    <div class="body"><h3>${escapeHtml(displayTitle(c))}</h3><p>${escapeHtml(cleanText(c.description).slice(0,220))}</p><div class="tags"></div></div></button>`).join("");
  document.querySelectorAll(".claim").forEach(el=>el.onclick=()=>pick(+el.dataset.i));
  cards.forEach(async(c,i)=>{
-   const img=await resolveImage(c);const ph=$("ph"+i);if(!ph)return;
-   if(img){const im=document.createElement("img");im.loading="lazy";im.alt=displayTitle(c);im.src=img;im.onerror=()=>{im.replaceWith(ph)};ph.replaceWith(im)}
+   const img=await resolveImage(c);if(token!==roundToken)return;
+   const ph=$("ph"+i);if(!ph||!ph.isConnected)return;
+   if(img){const im=document.createElement("img");im.loading="lazy";im.decoding="async";im.referrerPolicy="no-referrer";im.alt=displayTitle(c);im.src=img;im.onerror=()=>{if(im.isConnected)im.replaceWith(ph)};ph.replaceWith(im)}
+   else ph.textContent="🖼️ no photo";
  });
 }
 function celebrate(){try{if(navigator.vibrate)navigator.vibrate([40,60,40])}catch(e){}
@@ -325,7 +364,8 @@ function celebrate(){try{if(navigator.vibrate)navigator.vibrate([40,60,40])}catc
  for(let k=0;k<70;k++){const i=document.createElement("i");i.style.left=Math.random()*100+"vw";i.style.background=cols[k%4];i.style.animationDelay=(Math.random()*.35)+"s";i.style.transform=`rotate(${Math.random()*360}deg)`;box.appendChild(i)}
  document.body.appendChild(box);setTimeout(()=>box.remove(),2300)}
 async function pick(i){
- if(game.picked!==null)return;game.picked=i;
+ if(!game||!game.current||!game.cards||game.picked!==null||i<0||i>=game.cards.length)return;game.picked=i;
+ const token=roundToken;
  const{chain,id,d}=game.current;
  document.querySelectorAll(".claim").forEach((el,j)=>{el.disabled=true;if(j===i)el.classList.add("picked")});
  $("reveal").innerHTML=`<p class="big">⚔️ ChatEVM knockout bracket</p><p class="meta">Each duel is a free eth_call to the model on Ethereum L1 (~9M gas simulated, $0 paid). Its own words pick the winner of each duel.</p><div id="duels"></div>`;
@@ -380,7 +420,7 @@ async function pick(i){
  $("reveal").insertAdjacentHTML("afterbegin",`<p class="big">${headline} ${stamp}</p>
  <p class="meta">Bracket finished in ${game.bracketMs?game.bracketMs+"ms":"—"} (duels parallel per level, one pinned L1 block each). Issuer paid: <b>${escapeHtml(displayTitle(game.winner))}</b> · ChatEVM champion: <b>${escapeHtml(displayTitle(game.cards[botIdx]))}</b> · <a href="${escapeHtml(poidhUrl)}" target="_blank" rel="noopener">view bounty on poidh ↗</a></p>
  <p class="meta" id="onchainVerify">⛓️ Verifying the winner directly in the PoidhV3 contract…</p>`);
- verifyWinnerOnChain(chain,d).then(v=>{const el=$("onchainVerify");if(!el)return;
+ verifyWinnerOnChain(chain,d).then(v=>{if(token!==roundToken)return;const el=$("onchainVerify");if(!el)return;
   el.innerHTML=v?`⛓️ Winner verified <b>on-chain</b>: PoidhV3 <code>${POIDHV3}</code> bounties(${d.onChainId}).claimer = <code>${v.claimer}</code> ${v.match?"✅ matches the paid winner":""} (read live via ${escapeHtml(v.rpc)}, not just poidh /data)`
   :`⛓️ On-chain check unavailable for this chain right now — winner shown from poidh public data.`});
  $("next").hidden=false;$("next").textContent=game.idx>=game.total?"See final score →":"Next round →";
@@ -389,7 +429,7 @@ async function pick(i){
 }
 function duelHtml(x,m){
  return `<div class="verdict">⚔️ Duel ${m+1}: “${escapeHtml(displayTitle(x.a).slice(0,40))}” vs “${escapeHtml(displayTitle(x.b).slice(0,40))}”
-Asked ChatEVM: “${escapeHtml(x.prompt)}”
+Asked ChatEVM: “${escapeHtml(x.prompt)}”${x.shrunkFrom?` (shrunk from “${escapeHtml(x.shrunkFrom)}” — the long pair reverted on L1, disclosed)`:""}
 ChatEVM: “${escapeHtml(x.reply)}”
 → advances: <b>${escapeHtml(displayTitle(x.winner).slice(0,50))}</b> (${escapeHtml(x.how)})
 <details><summary>Verify this duel (proof drawer)</summary>oracle ${ORACLE} (front-door ${FRONTDOOR})
@@ -432,13 +472,14 @@ $("custom").onclick=async()=>{const id=+$("bid").value;if(!id){$("setupMsg").tex
  try{await loadBounty($("chain").value,id);startGame([[$("chain").value,id]],1,"custom bounty","custom-"+$("chain").value+"-"+id,{seed:"custom-"+$("chain").value+"-"+id})}catch(e){$("setupMsg").textContent="⚠️ "+e.message}};
 $("copylink").onclick=async()=>{
  const{chain,id}=game.current;
- const url=location.origin+location.pathname+`?chain=${chain}&id=${id}`;
+ const url=location.origin+location.pathname+`?chain=${chain}&id=${id}&diff=${$("diff").value}&cards=${encodeURIComponent(game.seedCards)}`;
  try{await navigator.clipboard.writeText(url);$("copylink").textContent="✅ Link copied"}catch(e){prompt("Copy this round link:",url)}
  setTimeout(()=>$("copylink").textContent="🔗 Copy round link",2000);
 };
 $("challenge").onclick=async()=>{
  const u=new URL(location.origin+location.pathname);
- u.searchParams.set("match",game.seed);u.searchParams.set("rounds",game.total);
+ u.searchParams.set("match",game.seed);u.searchParams.set("rounds",Math.max(1,game.played||game.total));
+ u.searchParams.set("cards",game.seedCards);
  u.searchParams.set("diff",$("diff").value);u.searchParams.set("target",game.you);u.searchParams.set("bot",game.bot);
  if(game.list.length===1){u.searchParams.set("chain",game.list[0][0]);u.searchParams.set("id",game.list[0][1])}
  const url=u.toString();
@@ -496,8 +537,8 @@ $("forge").onclick=()=>{
 };
 
 function distillPrompt(raw){
- const words=String(raw||"").toLowerCase().replace(/[^a-z\s-]/g," ").split(/\s+/).filter(w=>w.length>=2);
- return words.slice(0,5).join(" ");
+ const words=String(raw||"").toLowerCase().replace(/[^a-z\s-]/g," ").split(/\s+/).filter(w=>w.length>=2).map(w=>w.slice(0,10));
+ return words.slice(0,4).join(" ");
 }
 async function askModel(rawPrompt,seedLabel){
  let prompt=distillPrompt(rawPrompt);const original=prompt;let shrunk=false;
@@ -505,7 +546,7 @@ async function askModel(rawPrompt,seedLabel){
   const seed=await sha256hex(seedLabel+":"+prompt);
   try{const v=await chatCall(seed,prompt);return{...v,original,shrunk}}
   catch(e){
-   if(!/too long|revert|execution/i.test(e.message)||!prompt.includes(" "))throw e;
+   if(!e.revert||!prompt.includes(" "))throw e;
    prompt=prompt.split(" ").slice(0,-1).join(" ");shrunk=true;
   }
  }
@@ -525,14 +566,14 @@ $("askBtn").onclick=async()=>{
 $("askInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("askBtn").click()});
 async function fetchManyBounties(chain,ids){
  const out=[];
- for(let i=0;i<ids.length;i+=6){
-  const batch=await Promise.all(ids.slice(i,i+6).map(id=>fetchBountyData(chain,id)));
+ for(let i=0;i<ids.length;i+=12){
+  const batch=await Promise.all(ids.slice(i,i+12).map(id=>fetchBountyData(chain,id)));
   out.push(...batch.filter(Boolean));
  }
  return out;
 }
 async function fetchBountyData(chain,id){
- try{const r=await fetchTimeout(`https://poidh.xyz/${chain}/bounty/${id}/data`,{},15000);
+ try{const r=await fetchTimeout(`https://poidh.xyz/${chain}/bounty/${id}/data`,{},9000);
   if(!r.ok)return null;const d=await r.json();return d&&d.id?d:null}catch(e){return null}
 }
 const SKILL_WORDS={photo:["photo","pic","picture","image","selfie","screenshot"],build:["build","app","website","code","contract","deploy","game"],video:["video","clip","record","film"],writing:["write","story","essay","poem","idea","name"],fun:["fun","meme","funny","challenge","dance","sing"]};
@@ -540,11 +581,11 @@ function bountyUsd(d){return Number(d.priceUsd)||0}
 function huntScore(d,skill){
  const text=(d.title+" "+(d.description||"")).toLowerCase();
  const hits=(SKILL_WORDS[skill]||[]).filter(w=>text.includes(w)).length;
- return bountyUsd(d)/(1+(d.claims?d.claims.length:0))+Math.min(2,hits)*0.5;
+ return bountyUsd(d)/(1+(Array.isArray(d.claims)?d.claims.length:0))+Math.min(2,hits)*0.5;
 }
 function dustScore(d){
  const ageDays=Math.max(0,(Date.now()/1000-Number(d.createdAt||0))/86400);
- return ageDays*bountyUsd(d)/(1+(d.claims?d.claims.length:0));
+ return ageDays*bountyUsd(d)/(1+(Array.isArray(d.claims)?d.claims.length:0));
 }
 $("huntBtn").onclick=async()=>{
  const btn=$("huntBtn"),out=$("huntOut"),skill=$("skill").value;
@@ -554,16 +595,17 @@ $("huntBtn").onclick=async()=>{
   while(latest<1661){const nxt=await fetchBountyData("base",latest+1);if(!nxt)break;latest++}
   $("huntMeta").textContent=`latest Base #${latest} · scanning newest bounties…`;
   let open=[],scannedTo=latest;
-  while(open.length<4&&scannedTo>Math.max(0,latest-160)){
-   const ids=[];for(let i=scannedTo;i>Math.max(0,scannedTo-40);i--)ids.push(i);
-   scannedTo-=40;
+  while(open.length<4&&scannedTo>Math.max(0,latest-80)){
+   const ids=[];for(let i=scannedTo;i>Math.max(0,scannedTo-20);i--)ids.push(i);
+   scannedTo-=20;
+   $("huntMeta").textContent=`scanning bounties #${ids[ids.length-1]}–#${ids[0]}…`;
    const batch=await fetchManyBounties("base",ids);
    open.push(...batch.filter(d=>d.acceptingClaims&&!d.winningClaim&&!d.isCanceled));
   }
   const ranked=open.map(d=>({d,score:huntScore(d,skill)})).sort((a,b)=>b.score-a.score);
   let html=`<div class="verdict">🧭 Next-bounty hunter (formula printed, nothing hidden): score = prize USD / (1 + claims) + min(2, skill keyword hits) × 0.5. Latest id #${latest} discovered live, range never hardcoded.\n`;
   if(!ranked.length)html+=`No open bounties found in the scanned range right now.\n`;
-  ranked.slice(0,4).forEach((x,i)=>{html+=`\n${i+1}. <a href="https://poidh.xyz/base/bounty/${x.d.id}" target="_blank" rel="noopener">#${x.d.id} ${escapeHtml(cleanText(x.d.title).slice(0,70))}</a> · $${bountyUsd(x.d).toFixed(2)} · ${x.d.claims.length} claims · score ${x.score.toFixed(2)}`});
+  ranked.slice(0,4).forEach((x,i)=>{html+=`\n${i+1}. <a href="https://poidh.xyz/base/bounty/${x.d.id}" target="_blank" rel="noopener">#${x.d.id} ${escapeHtml(cleanText(x.d.title).slice(0,70))}</a> · $${bountyUsd(x.d).toFixed(2)} · ${Array.isArray(x.d.claims)?x.d.claims.length:0} claims · score ${x.score.toFixed(2)}`});
   html+=`</div>`;
   out.innerHTML=html;
   if(ranked.length>=2){
@@ -576,12 +618,12 @@ $("huntBtn").onclick=async()=>{
    $("pitchCopy").onclick=async()=>{try{await navigator.clipboard.writeText(pitch);$("pitchMeta").textContent="✅ copied"}catch(e){prompt("Copy this pitch starter:",pitch)}};
   }
   $("huntMeta").textContent="looking for a forgotten zero-claim bounty to rescue…";
-  let rescue=open.filter(d=>d.claims.length===0);
+  let rescue=open.filter(d=>(Array.isArray(d.claims)&&d.claims.length===0));
   if(!rescue.length){
    const day=new Date().toISOString().slice(0,10);const rng=seededRand("rescue-"+day);
-   const sample=new Set();while(sample.size<16)sample.add(800+Math.floor(rng()*Math.max(1,latest-900)));
+   const sample=new Set();while(sample.size<12)sample.add(800+Math.floor(rng()*Math.max(1,latest-900)));
    const older=await fetchManyBounties("base",[...sample]);
-   rescue=older.filter(d=>d.acceptingClaims&&!d.winningClaim&&!d.isCanceled&&d.claims.length===0);
+   rescue=older.filter(d=>d.acceptingClaims&&!d.winningClaim&&!d.isCanceled&&(Array.isArray(d.claims)&&d.claims.length===0));
   }
   if(rescue.length){
    const best=rescue.map(d=>({d,dust:dustScore(d)})).sort((a,b)=>b.dust-a.dust)[0];
@@ -601,16 +643,19 @@ $("critic").onclick=async()=>{
  const btn=$("critic");btn.disabled=true;btn.textContent="🎨 critic calling L1…";
  const champ=game.duels[game.duels.length-1].winner;
  const word=duelWord(champ,new Set());
- const lenses=["composition","originality","funny"];
+ const lenses=[["composition","look"],["originality","new"],["funny","fun"]];
  let box=$("criticBox");
  if(!box){box=document.createElement("div");box.id="criticBox";box.className="verdict";$("reveal").appendChild(box)}
  box.textContent=`🎨 ChatEVM art critic on champion “${displayTitle(champ)}” (3 lenses, raw replies verbatim)…`;
  try{
   const lines=[];
-  for(const lens of lenses){
-   const prompt=word+" "+lens;
+  for(const [lens,short] of lenses){
+   let w=word,prompt=w+" "+short,v=null;
    const seed=await sha256hex(`guess-the-winner-critic:${game.current.chain}:${game.current.id}:${champ.claimId}:${lens}`);
-   const v=await chatCall(seed,prompt);
+   for(let attempt=0;attempt<6&&!v;attempt++){
+    try{v=await chatCall(seed,prompt)}
+    catch(e){if(!e.revert||w.length<=3)throw e;w=w.slice(0,-2);prompt=w+" "+short}
+   }
    lines.push(`${lens}: “${v.reply}” (asked “${prompt}”, L1 block ${v.block})`);
   }
   game.critic=lines;
@@ -621,6 +666,7 @@ $("critic").onclick=async()=>{
 };
 renderLifetime();renderResume();
 document.addEventListener("keydown",e=>{
+ if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
  if(!game||game.picked!==null||!game.cards||$("game").hidden)return;
  const n=parseInt(e.key,10);
  if(n>=1&&n<=game.cards.length)pick(n-1);
@@ -628,14 +674,19 @@ document.addEventListener("keydown",e=>{
 const EXCHANGE_SELECTOR="0x53556559";
 $("seance").onclick=async()=>{
  $("seance").disabled=true;$("seanceMeta").textContent="reading Ethereum…";
- const id=Math.floor(Math.random()*10000);
- const data=EXCHANGE_SELECTOR+id.toString(16).padStart(64,"0");
  try{
-  const{result,rpc}=await rpcCall(MINTER,data);
-  const hex=result.slice(2);
-  const off=(n)=>parseInt(hex.slice(n*64,(n+1)*64),16)*2;
-  const strAt=(o)=>{const len=parseInt(hex.slice(o,o+64),16);return hexToText(hex.slice(o+64,o+64+len*2))};
-  const read=strAt(off(0)),reply=strAt(off(1));
+  let id,read="",reply="",rpc="";
+  for(let attempt=0;attempt<4&&!(reply&&read.length>=3);attempt++){
+   id=Math.floor(Math.random()*10000);
+   const data=EXCHANGE_SELECTOR+id.toString(16).padStart(64,"0");
+   const out=await rpcCall(MINTER,data);rpc=out.rpc;
+   const hex=String(out.result||"").slice(2);
+   if(hex.length<128)continue;
+   const off=(n)=>parseInt(hex.slice(n*64,(n+1)*64),16)*2;
+   const strAt=(o)=>{const len=parseInt(hex.slice(o,o+64),16);if(!Number.isFinite(len)||o+64+len*2>hex.length)return"";return hexToText(hex.slice(o+64,o+64+len*2))};
+   read=strAt(off(0));reply=strAt(off(1));
+  }
+  if(!reply)throw new Error("The archive returned an empty exchange. Summon again.");
   $("seanceOut").hidden=false;
   $("seanceOut").textContent=`🕯️ ChatEVM #${id} (stored on Ethereum forever)\nHuman: “${read}”\nChatEVM: “${reply}”`;
   $("seanceMeta").textContent="via "+rpc;
@@ -643,7 +694,7 @@ $("seance").onclick=async()=>{
  $("seance").disabled=false;
 };
 fetchTimeout("https://poidh.xyz/base/bounty/1601/data",{},15000).then(r=>r.json()).then(d=>{
- $("fieldBadge").textContent=`poidh bounty #1601 live · ${(Number(d.amount)/1e18).toFixed(4)} ETH · ${d.claims.length} rival claims and counting`;
+ if(d&&Array.isArray(d.claims))$("fieldBadge").textContent=`poidh bounty #1601 live · ${(Number(d.amount)/1e18).toFixed(4)} ETH · ${d.claims.length} rival claims and counting`;
 }).catch(()=>{});
 const q=new URLSearchParams(location.search);
 if(q.get("match")){
@@ -652,9 +703,9 @@ if(q.get("match")){
  const diff=["4","6","8"].includes(q.get("diff"))?q.get("diff"):"6";$("diff").value=diff;
  const target=q.get("target")===null?null:Math.min(rounds,Math.max(0,+q.get("target")||0));
  const targetBot=q.get("bot")===null?null:Math.min(rounds,Math.max(0,+q.get("bot")||0));
- const seedCards=seed.startsWith("daily-")||seed.startsWith("custom-")?seed:"match-"+seed;
- const list=q.get("id")?[[q.get("chain")||"base",+q.get("id")]]:shuffle(POOL,seededRand(seedCards));
+ const seedCards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||(seed.startsWith("daily-")||seed.startsWith("custom-")||seed.startsWith("tour-")?seed:"match-"+seed);
+ const list=q.get("id")?[[["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base",+q.get("id")]]:shuffle(POOL,seededRand(seedCards));
  startGame(list,rounds,"challenge match "+seed,seedCards,{seed,target,targetBot});
-}else if(q.get("id")){const ch=q.get("chain")||"base";startGame([[ch,+q.get("id")]],1,"live bounty").then(()=>{if(q.get("autopick"))setTimeout(()=>pick(0),1200)})}
+}else if(q.get("id")){const ch=["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base";if(["4","6","8"].includes(q.get("diff")))$("diff").value=q.get("diff");const cards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||("custom-"+ch+"-"+q.get("id"));startGame([[ch,+q.get("id")]],1,"live bounty",cards,{seed:cards}).then(()=>{if(q.get("autopick"))setTimeout(()=>pick(0),1200)})}
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});
 </script></body></html>
