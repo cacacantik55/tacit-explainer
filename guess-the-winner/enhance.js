@@ -11,7 +11,7 @@ function renderMangaRoster(){
  const trunc=(t,n)=>{t=String(t||"").trim();if(t.length<=n)return t;const cut=t.slice(0,n);const sp=cut.lastIndexOf(" ");return (sp>20?cut.slice(0,sp):cut).replace(/[\s,;:—-]+$/,"")+"…"};
  const who=c=>{const h=c.farcasterHandle||c.twitterHandle;if(h)return h;const a=String(c.issuerAddress||"");return a.length>14?a.slice(0,6)+"…"+a.slice(-4):a};
  box.innerHTML=d.claims.map((c,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===sel}" title="${esc(displayTitle(c))}">${identicon(c.issuerAddress)}<span class="r-title"><b>#${esc(c.claimId)} ${esc(trunc(displayTitle(c),80))}</b></span><span class="meta r-who">${esc(who(c))}${d.winningClaim&&d.winningClaim.claimId===c.claimId?" · 🏆 winner":" · on trial"}</span><span class="meta r-desc">${esc(trunc(cleanText(c.description),140))}</span></button>`).join("");
- box.querySelectorAll("button").forEach(b=>b.onclick=()=>{$id("mangaClaim").value=b.dataset.i;renderMangaRoster();$id("mangaTry").click()});
+ box.querySelectorAll("button").forEach(b=>b.onclick=()=>{const i=b.dataset.i;$id("mangaClaim").value=i;renderMangaRoster();document.querySelector(`#mangaRoster button[data-i="${i}"]`)?.focus();$id("mangaTry").click()});
 }
 const oldMangaLoad=mangaLoadDefendants;
 mangaLoadDefendants=async function(){const r=await oldMangaLoad();renderMangaRoster();return r};
@@ -27,7 +27,7 @@ const mangaObserver=new MutationObserver(()=>{
  const out=$id("mangaOut");if(!out||!out.children.length||out.dataset.enhanced)return;out.dataset.enhanced="1";
  const req=requirementRows();
  const story=document.createElement("div");
- story.innerHTML=`<div class="storybar" aria-label="Courtroom story progress"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><p class="meta"><b>Courtroom story:</b> roster → unseal → TV evidence → ruling. Requirement map from the official brief:</p>${req.length?`<ul class="meta">${req.map(r=>`<li>${esc(r.slice(0,180))} — <b>${/github|repo/i.test(r)?"checked in evidence panel":/og|image|photo|video/i.test(r)?"checked against proof media":/chatevm|poidh|credit|link|website|app/i.test(r)?"checked against links/credits":"manual/subjective, not auto-scored"}</b></li>`).join("")}</ul>`:'<p class="meta">No explicit requirement list parsed; evidence panel remains the audit.</p>'}`;
+ story.innerHTML=`<div class="storybar" aria-label="Courtroom story progress"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><p class="meta"><b>Courtroom story:</b> roster → unseal → TV evidence → ruling. Requirement map from the official brief:</p>${req.length?`<ul class="meta">${req.map(r=>`<li>${esc(r.slice(0,180))} — <b>${/github|repo/i.test(r)?"mapped to evidence panel":/og|image|photo|video/i.test(r)?"mapped to proof media":/chatevm|poidh|credit|link|website|app/i.test(r)?"mapped to links/credits":"manual/subjective, not auto-scored"}</b></li>`).join("")}</ul>`:'<p class="meta">No explicit requirement list parsed; evidence panel remains the audit.</p>'}`;
  out.prepend(story);
 });
 mangaObserver.observe($id("mangaOut"),{childList:true});
@@ -38,12 +38,12 @@ $id("mangaAskBtn").onclick=async()=>{
  }catch(e){$id("mangaTranscript").innerHTML=`<div class="verdict">⚠️ ${esc(e.message)}</div>`}
  $id("mangaAskBtn").disabled=false;
 };
-$id("mangaPrintBtn").onclick=()=>window.print();
+$id("mangaPrintBtn").onclick=()=>{document.body.classList.add("printing-manga");window.print();setTimeout(()=>document.body.classList.remove("printing-manga"),500)};window.addEventListener("afterprint",()=>document.body.classList.remove("printing-manga"));
 $id("mangaCardBtn").onclick=()=>{
  const c=mangaData?.d.claims[Number($id("mangaClaim").value||0)];
  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=630;const x=canvas.getContext("2d");
  x.fillStyle="#07120d";x.fillRect(0,0,1200,630);x.fillStyle="#e9c46a";x.font="bold 48px system-ui";x.fillText("MANGA COURT VERDICT",70,100);
- x.fillStyle="#fff8e7";x.font="bold 54px system-ui";x.fillText(cleanText(c?.title||"Claim on trial").slice(0,34),70,210);
+ x.fillStyle="#fff8e7";x.font="bold 54px system-ui";{let _t=cleanText(c?.title||"Claim on trial");while(_t.length>10&&x.measureText(_t).width>1060)_t=_t.slice(0,-2);x.fillText(_t,70,210)}
  x.font="34px system-ui";x.fillStyle="#c3d4bf";x.fillText(`poidh ${mangaData?.chain||"base"} #${mangaData?.id||1601} · claim #${c?.claimId||"—"}`,70,300);
  x.fillText("Evidence fetched live · ChatEVM testimony on L1",70,380);x.fillText("Human voters decide the real winner.",70,450);
  x.fillText("guess-the-winner-red.vercel.app",70,560);
@@ -89,7 +89,7 @@ customBtn.onclick=async()=>{
 };
 // Séance total minted + specific lookup.
 const seanceBox=document.createElement("div");seanceBox.className="row";seanceBox.style.marginTop="10px";
-seanceBox.innerHTML='<input id="seanceId" type="number" min="0" placeholder="exchange ID" aria-label="ChatEVM exchange ID" style="width:150px"><button class="ghost" id="seanceLookup">Read exchange</button><span class="meta" id="seanceTotal"></span>';
+seanceBox.innerHTML='<input id="seanceId" type="number" min="0" placeholder="exchange ID" aria-label="ChatEVM exchange ID" style="width:150px"><button type="button" class="ghost" id="seanceLookup">Read exchange</button><span class="meta" id="seanceTotal"></span>';
 $id("seance").parentNode.appendChild(seanceBox);
 async function readExchange(id){
  const data="0x53556559"+BigInt(id).toString(16).padStart(64,"0");

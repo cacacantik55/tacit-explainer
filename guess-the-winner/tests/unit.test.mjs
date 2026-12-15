@@ -130,3 +130,12 @@ test("judged bundle is wired into page and service worker",()=>{
  assert.match(readFileSync(new URL("../sw.js",import.meta.url),"utf8"),/judged\.js/);
  assert.match(judgedSrc,/Live proof center/);assert.match(judgedSrc,/Model vs issuer benchmark/);
 });
+test("audit regressions: no literal template, object string, inline onerror",()=>{
+ const all=["index.html","app.js","lab.js","enhance.js","judged.js"].map(f=>readFileSync(new URL("../"+f,import.meta.url),"utf8")).join("\n");
+ assert.doesNotMatch(all,/textContent="[^"]*\$\{/);
+ assert.doesNotMatch(all,/onerror="/);
+ assert.match(all,/bpeEstimate\(v\)\?\.\est/);
+ assert.match(readFileSync(new URL("../vercel.json",import.meta.url),"utf8"),/script-src 'self'/);
+ const long=api.dareTitleFor("word ".repeat(80).trim());
+ assert.ok(long.endsWith('"')&&long.length<=200);
+});

@@ -146,7 +146,7 @@ scratch in this codebase (no rival text/code/images copied):
 
 ## Judge tour, speed, PWA, native share
 
-- **60-second judge tour**: one click starts a 4-card round (Base #1565),
+- **judge tour (about 60 seconds)**: one click starts a 4-card round (Base #1565),
   prefetched while the page is idle so the click is instant; the button
   shows "(ready)" once data and photos are warm.
 - **Parallel bracket**: duels in each bracket level run in parallel,
@@ -183,7 +183,7 @@ scratch in this codebase (no rival text/code/images copied):
 - **Post it for real**: the Forge Lab draft is filled with the exact
   title, proof mode and a machine-readable `[guess-dare v1 prompt=0x…
   seed=0x…]` tag. Preview shows title, description and calldata; the
-  exact transaction auto dry-runs against Base (state-override `eth_call`)
+  exact transaction auto dry-runs against the selected chain (state-override `eth_call`)
   before anything is signed. Post from your own wallet (EIP-6963
   discovery, Base switch, receipt waited, live bounty link from the
   `BountyCreated` log) or with no wallet here via poidh.xyz's
@@ -226,4 +226,4 @@ scratch in this codebase (no rival text/code/images copied):
 ## Top-rival parity round
 
 Manga roster/story/requirement map/ask-the-judge/verdict PNG/print/deep link; tribunal all-claims completeness gate and Ethereum support; multi-chain Forge with replay seed; dare board claim count, age, filters, native share/PNG; NFT custom lens and animation/video media; Séance total minted and specific exchange lookup; verified RPC chain IDs and safer custom RPC.
-Judged-criteria arena: live proof center with exportable evidence, measured ChatEVM-vs-issuer benchmark, cross-chain poidh atlas, live #1601 rival arena with saved prediction and model bracket, any-bounty inspector, prompt studio with multi-seed variance, countdown/field snapshot, local awards, and UX controls (large text, contrast, calm, focus, sound, keyboard shortcuts). Each feature maps to creativity, execution, UX, ChatEVM+poidh combination, or the permissionless/maintenance-free bonus.
+Judged-criteria arena: live proof center with exportable evidence, measured ChatEVM-vs-issuer benchmark, cross-chain poidh atlas, live #1601 rival arena with saved prediction and model bracket, any-bounty inspector, prompt studio with multi-seed variance, countdown/field snapshot, local awards, and UX controls (large text, contrast, calm, focus, sound, keyboard shortcuts). Each feature maps to creativity, execution, UX, ChatEVM+poidh combination, or the permissionless bonus (static hosting and public RPCs still need to stay available).

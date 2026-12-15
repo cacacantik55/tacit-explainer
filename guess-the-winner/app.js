@@ -2,7 +2,8 @@ const ORACLE="0xC5Cb14579c360E560d68De0fd4A50F265813be07";
 const FRONTDOOR="0x3165ad535cfde975687fcb1999a7b6f8e9b1c6d0";
 const MINTER="0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34";
 const RPCS=["https://ethereum.publicnode.com","https://eth.drpc.org","https://ethereum-rpc.publicnode.com","https://rpc.mevblocker.io","https://eth-pokt.nodies.app"];
-try{const customRpc=sessionStorage.getItem("gtw-rpc");if(customRpc&&/^https:\/\//.test(customRpc))RPCS.unshift(customRpc)}catch(e){}
+function validHttpsUrl(v){try{const u=new URL(String(v));return u.protocol==="https:"&&!u.username&&!u.password&&!u.hash?u.href:null}catch(e){return null}}
+try{const customRpc=validHttpsUrl(sessionStorage.getItem("gtw-rpc"));if(customRpc)RPCS.unshift(customRpc)}catch(e){}
 const POIDHV3="0x5555Fa783936C260f77385b4E153B9725feF1719";
 const POIDH_CHAINS={base:{id:8453,hex:"0x2105",name:"Base",core:POIDHV3,nft:"0x27e117cc9a8da363442e7bd0618939e3eeeacf6a",offset:986,explorer:"https://basescan.org",rpc:"https://base.publicnode.com"},arbitrum:{id:42161,hex:"0xa4b1",name:"Arbitrum",core:POIDHV3,nft:"0x27e117cc9a8da363442e7bd0618939e3eeeacf6a",offset:180,explorer:"https://arbiscan.io",rpc:"https://arbitrum.publicnode.com"},mainnet:{id:1,hex:"0x1",name:"Ethereum",core:"0xE731dFadBFf20542E10D09D26Fc71445C70d4232",nft:"0x9c5f45d5e1382e4058d334d93c6c01442012a4d9",offset:0,explorer:"https://etherscan.io",rpc:"https://ethereum.publicnode.com"}};
 const chainInfo=c=>POIDH_CHAINS[c==="ethereum"?"mainnet":c]||POIDH_CHAINS.base;
@@ -15,6 +16,7 @@ function seededRand(seed){let h=2166136261;for(const c of seed)h=Math.imul(h^c.c
 async function sha256hex(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function cleanText(s){return String(s??"").replace(/https?:\/\/\S+/g,"").replace(/\s+/g," ").trim()}
+function truncText(s,n){const t=cleanText(s);if(t.length<=n)return t;const cut=t.slice(0,n),sp=cut.lastIndexOf(" ");return(sp>20?cut.slice(0,sp):cut).replace(/[\s,;:—-]+$/,"")+"…"}
 function displayTitle(c){const t=cleanText(c.title);if(!t)return"Photo claim #"+c.claimId;if(t.length<=90)return t;const cut=t.slice(0,90),sp=cut.lastIndexOf(" ");return(sp>30?cut.slice(0,sp):cut).replace(/[\s,;:—-]+$/,"")+"…"}
 async function fetchTimeout(url,opts={},ms=15000){const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);try{return await fetch(url,{...opts,signal:ctl.signal})}finally{clearTimeout(t)}}
 async function rpcRaw(url,method,params){
@@ -25,6 +27,7 @@ async function rpcRaw(url,method,params){
   if(typeof d==="string"&&d.startsWith("0x08c379a0")){try{const len=parseInt(d.slice(74,138),16);const reason=hexToText(d.slice(138,138+len*2));if(reason)m+=": "+reason}catch(_){}}
   const e=new Error(m);e.revert=/revert/i.test(m);throw e}
  if(j.result===undefined||j.result===null)throw new Error("empty RPC result");
+ if(method.startsWith("eth_")&&typeof j.result!=="string"&&typeof j.result!=="object")throw new Error("malformed RPC result");
  return j.result;
 }
 async function fetchBlockInfo(){
@@ -69,7 +72,7 @@ async function verifyWinnerOnChain(chain,d){
   const words=j.result.slice(2).match(/.{64}/g); if(!words||words.length<6)continue;
   const issuer="0x"+words[1].slice(24), claimer="0x"+words[5].slice(24);
   const expected=(d.winningClaim?.winner?.address||"").toLowerCase();
-  return{issuer,claimer,match:!!expected&&claimer.toLowerCase()===expected,rpc:url};
+  return{issuer,claimer,match:expected?claimer.toLowerCase()===expected:null,rpc:url};
  }catch(e){}}
  return null;
 }
@@ -189,7 +192,7 @@ async function resolveImage(c){
    const r=await fetchTimeout(cand,{},4500); if(!r.ok)throw new Error("metadata HTTP "+r.status);
    const ct=r.headers.get("content-type")||"";
    if(ct.startsWith("image/"))return cand;
-   const m=await r.json();
+   const txt=await r.text();if(txt.length>1048576)throw new Error("metadata too large");const m=JSON.parse(txt);
    let found=ipfsToHttp(m.image||m.image_url||null);
    if(!found){const anim=ipfsToHttp(m.animation_url||null);
     found=anim&&/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(anim)?anim:null;}
@@ -288,7 +291,7 @@ function updateScore(){
  $("sYouSub").textContent=game?`${game.you} / ${game.played} correct`:"0 / 0 correct";
  $("sBotSub").textContent=game&&game.played?`${game.bot} / ${game.played} correct`:"200k on L1";
  $("sIss").textContent=game&&game.played?game.played:"—";
- $("prog").style.width=game?Math.min(100,game.played/game.total*100)+"%":"0%";
+ $("prog").style.width=game?Math.min(100,game.played/game.total*100)+"%":"0%";{const _pb=$("progBar");if(_pb)_pb.setAttribute("aria-valuenow",String(Math.round(parseFloat($("prog").style.width)||0)))}
  try{localStorage.setItem("gtw-best-streak",Math.max(game?game.best:0,parseInt(localStorage.getItem("gtw-best-streak"),10)||0))}catch(e){}
 }
 function lifetime(){try{const L=JSON.parse(localStorage.getItem("gtw-lifetime")||"{}");
@@ -369,7 +372,7 @@ async function startGame(list,total,label,seedCards,opts={}){
 async function nextRound(){
  const token=++roundToken;
  $("next").hidden=true;$("share").hidden=true;$("copylink").hidden=true;$("challenge").hidden=true;$("forge").hidden=true;$("critic").hidden=true;$("reveal").innerHTML="";game.critic=null;game.duels=[];
- const cb=$("challengeBanner");if(game.target!==null){cb.hidden=false;cb.textContent=`⚔️ Challenge match: beat ${game.target}/${game.total} correct (ChatEVM scored ${game.targetBot??"?"}/${game.total} in this exact match). Same bounties and same deterministic duels; cards are re-dealt from the same seed (photo probing can vary).`}else cb.hidden=true;
+ const cb=$("challengeBanner");if(game.target!==null){cb.hidden=false;cb.textContent=`⚔️ Challenge match: beat ${game.target}/${game.total} correct (ChatEVM scored ${game.targetBot??"?"}/${game.total} in this exact match). Same bounties; cards are re-dealt from the same seed (photo probing can vary).`}else cb.hidden=true;
  if(game.idx>=game.total||game.idx>=game.list.length){return finish()}
  let[chain,id]=game.list[game.idx];
  $("roundMeta").textContent=`Round ${game.idx+1} of ${game.total} · ${game.label} · streak 🔥 ${game.streak}`;
@@ -417,7 +420,7 @@ async function nextRound(){
  const prizeEth=Number(d.amount)/1e18;
  $("bMeta").textContent=`${d._staleAt?"⚠️ poidh fetch failed, last good copy · ":""}${chain} bounty #${id} · ${d.claims.length} claims · prize ${Number.isFinite(prizeEth)?prizeEth.toFixed(prizeEth<0.001?6:4)+" ETH":"—"}${Number(d.priceUsd)>0?" (~$"+Number(d.priceUsd).toFixed(2)+")":""} · winner hidden until you pick`;
  $("prompt").textContent="👉 Which claim did the issuer actually pay? (tap a card, or press 1–"+cards.length+")";saveMatch();
- $("cards").innerHTML=cards.map((c,i)=>`<button class="claim" data-i="${i}" aria-label="Pick claim ${i+1}: ${escapeHtml(displayTitle(c))}">
+ $("cards").innerHTML=cards.map((c,i)=>`<button type="button" class="claim" data-i="${i}" aria-label="Pick claim ${i+1}: ${escapeHtml(displayTitle(c))}. ${escapeHtml(truncText(c.description,160))}" title="${escapeHtml(displayTitle(c))}">
    <span class="ph" id="ph${i}">⏳ loading photo…</span>
    <span class="body"><span class="claim-title">${escapeHtml(displayTitle(c))}</span><span class="claim-desc">${escapeHtml(cleanText(c.description).length>220?cleanText(c.description).slice(0,220).replace(/\s+\S*$/,"")+"…":cleanText(c.description))}</span><span class="tags"></span></span></button>`).join("");
  scrollGameIfNeeded();
@@ -425,7 +428,7 @@ async function nextRound(){
  cards.forEach(async(c,i)=>{
    const img=await resolveImage(c);if(token!==roundToken)return;
    const ph=$("ph"+i);if(!ph||!ph.isConnected)return;
-   if(img){const im=document.createElement("img");im.decoding="async";im.loading="eager";im.referrerPolicy="no-referrer";im.alt="";im.setAttribute("aria-hidden","true");
+   if(img){const im=document.createElement("img");im.decoding="async";im.loading="eager";im.referrerPolicy="no-referrer";im.alt="Claim photo: "+displayTitle(game.cards[+ph.id.slice(2)]||{});
     const cands=imageCandidates(img);let ci=0;
     im.onload=()=>{if(ph.isConnected)ph.replaceWith(im)};
     im.onerror=()=>{ci++;if(ci<cands.length)im.src=cands[ci];else if(ph.isConnected)ph.textContent="🖼️ photo unavailable"};
@@ -505,10 +508,10 @@ async function pick(i){
    if(j===winIdx)tags.innerHTML+=`<span class="tag i">🏆 ISSUER PAID THIS</span>`;
  });
  const headline=youRight&&botRight?"🎉 You and the 200k brain both nailed it!":youRight?"🎉 You beat ChatEVM this round!":botRight?"🤖 ChatEVM out-guessed you. The dumb model sends its regards.":"😅 Neither of you. The issuer remains mysterious.";
- const poidhUrl=/^https?:\/\//.test(d.url||"")?d.url:`https://poidh.xyz/${chain}/bounty/${id}`;
+ const poidhUrl=(validHttpsUrl(d.url||"")&&new URL(d.url).hostname.endsWith("poidh.xyz"))?d.url:`https://poidh.xyz/${chain}/bounty/${id}`;
  const stamp=botRight?`<span class="stamp">CHATEVM AGREES WITH ISSUER</span>`:`<span class="stamp">CHATEVM DISAGREES</span>`;
  $("reveal").insertAdjacentHTML("afterbegin",`<p class="big">${headline} ${stamp}</p>
- <p class="meta">Bracket finished in ${game.bracketMs?game.bracketMs+"ms":"—"} (duels parallel per level, one pinned L1 block each). Issuer paid: <b>${escapeHtml(displayTitle(game.winner))}</b> · ChatEVM champion: <b>${escapeHtml(displayTitle(game.cards[botIdx]))}</b> · <a href="${escapeHtml(poidhUrl)}" target="_blank" rel="noopener">view bounty on poidh ↗</a></p>
+ <p class="meta">Bracket finished in ${game.bracketMs?game.bracketMs+"ms":"—"} (duels parallel per level, one pinned L1 block each). Issuer paid: <b>${escapeHtml(displayTitle(game.winner))}</b> · ChatEVM champion: <b>${escapeHtml(displayTitle(game.cards[botIdx]))}</b> · <a href="${escapeHtml(poidhUrl)}" target="_blank" rel="noopener noreferrer">view bounty on poidh ↗</a></p>
  <p class="meta" id="onchainVerify">⛓️ Verifying the winner directly in the PoidhV3 contract…</p>`);
  verifyWinnerOnChain(chain,d).then(v=>{if(token!==roundToken)return;const el=$("onchainVerify");if(!el)return;
   el.innerHTML=v?(v.match
@@ -556,7 +559,7 @@ function bpeHtml(prompt){
 function duelHtml(x,m){
  const aWin=x.winner.claimId===x.a.claimId;
  const side=(c,word,win,label)=>`<div class="claimant ${win?"win":"lose"}"><div class="who">${label}</div><div class="ttl">${escapeHtml(displayTitle(c).slice(0,80))}</div><span class="wordchip">“${escapeHtml(word)}”</span>${win?'<div class="gavel">🔨 advances</div>':""}</div>`;
- return `<div class="tribunal"><h4>⚖️ Tribunal duel ${m+1}</h4>
+ return `<div class="tribunal"><h3>⚖️ Tribunal duel ${m+1}</h3>
 <div class="bench">${side(x.a,x.wa,aWin,"Claimant A")}<div class="vs">VS</div>${side(x.b,x.wb,!aWin,"Claimant B")}</div>
 <div class="speech">Asked ChatEVM: “${escapeHtml(x.prompt)}”${x.shrunkFrom?` (shrunk from “${escapeHtml(x.shrunkFrom)}” — the long pair reverted on L1, disclosed)`:""}<br><b>ChatEVM:</b> “${escapeHtml(x.reply)}”<br>→ advances: <b>${escapeHtml(displayTitle(x.winner).slice(0,60))}</b> (${escapeHtml(x.how)})</div>
 <details><summary>Verify this duel (proof drawer)</summary><div class="verdict">oracle ${ORACLE} (front-door ${FRONTDOOR})
@@ -564,10 +567,10 @@ ${bpeHtml(x.prompt)}
 seed 0x${x.seed}
 calldata <code>${x.data}</code>
 L1 block ${x.block??"latest"}${x.ms?` · eth_call ${x.ms}ms`:""} · sealed receipt sha256(seed|prompt|reply|block) = <code>${x.receipt||""}</code>
-via ${escapeHtml(x.rpc)} · <button class="ghost" style="padding:4px 12px" data-rerun="${m}">↻ Re-run on L1</button> <span class="rr"></span>
-<button class="ghost" style="padding:4px 12px" data-proof="cast" data-m="${m}">Copy cast call</button>
-<button class="ghost" style="padding:4px 12px" data-proof="curl" data-m="${m}">Copy JSON-RPC curl</button>
-<button class="ghost" style="padding:4px 12px" data-proof="receipt" data-m="${m}">Copy sealed receipt</button> <button class="ghost" style="padding:4px 12px" data-replay="${m}">Verify via front-door replay()</button> <span class="pr"></span></div></details></div>`;
+via ${escapeHtml(x.rpc)} · <button type="button" class="ghost" style="padding:4px 12px" data-rerun="${m}">↻ Re-run on L1</button> <span class="rr"></span>
+<button type="button" class="ghost" style="padding:4px 12px" data-proof="cast" data-m="${m}">Copy cast call</button>
+<button type="button" class="ghost" style="padding:4px 12px" data-proof="curl" data-m="${m}">Copy JSON-RPC curl</button>
+<button type="button" class="ghost" style="padding:4px 12px" data-proof="receipt" data-m="${m}">Copy sealed receipt</button> <button type="button" class="ghost" style="padding:4px 12px" data-replay="${m}">Verify via front-door replay()</button> <span class="pr"></span></div></details></div>`;
 }
 document.addEventListener("click",async e=>{
  const btn=e.target.closest("[data-rerun]");if(!btn||!game||!game.duels)return;
@@ -618,7 +621,7 @@ $("challenge").onclick=async()=>{
  if(game.list.length===1){u.searchParams.set("chain",game.list[0][0]);u.searchParams.set("id",game.list[0][1])}
  else u.searchParams.set("list",game.list.slice(0,Math.max(1,game.played||game.total)).map(x=>x[0]+":"+x[1]).join(","));
  const url=u.toString();
- const text=`⚔️ Guess the Winner challenge: I scored ${game.you}/${game.played} vs ChatEVM ${game.bot}/${game.played}. Same bounties and deterministic onchain duels — beat me:`;
+ const text=`⚔️ Guess the Winner challenge: I scored ${game.you}/${game.played} vs ChatEVM ${game.bot}/${game.played}. Same bounties and onchain duels — beat me:`;
  try{
   if(navigator.share){await navigator.share({title:"Guess the Winner challenge",text,url});$("challenge").textContent="✅ Challenge shared"}
   else{await navigator.clipboard.writeText(text+" "+url);$("challenge").textContent="✅ Challenge link copied"}
@@ -635,7 +638,7 @@ $("share").onclick=async()=>{
  x.fillText("Built for poidh bounty #1601 · ChatEVM × poidh",60,360);
  const lastH=game.history[game.history.length-1];
  if(lastH)x.fillText(lastH.bot===lastH.winner?"ChatEVM AGREED with the issuer":"ChatEVM DISAGREED with the issuer",60,420);
- if(game.critic&&game.critic.length){x.font="400 26px system-ui";x.fillText(("Art critic: "+game.critic[0]).slice(0,72),60,470)}
+ if(game.critic&&game.critic.length){x.font="400 26px system-ui";let _line="Art critic: "+game.critic[0];while(_line.length>10&&x.measureText(_line).width>1080)_line=_line.slice(0,-2);x.fillText(_line,60,470)}
  x.fillText(location.host+location.pathname,60,540);
  const blob=await new Promise(r=>c.toBlob(r,"image/png"));
  const file=blob?new File([blob],"guess-the-winner-score.png",{type:"image/png"}):null;
@@ -710,7 +713,7 @@ $("forge").onclick=()=>{
  const draft=title+"\n\n"+desc;
  let box=$("forgeBox");
  if(!box){box=document.createElement("div");box.id="forgeBox";box.className="verdict";$("reveal").appendChild(box)}
- box.innerHTML=`⚒️ <b>Rematch Forge</b> — post this rematch as a real poidh bounty on Base\n\n<b>${escapeHtml(title)}</b>\n\n${escapeHtml(desc)}\n\n<label class="meta">Prize (ETH on Base, PoidhV3 minimum 0.001): <input id="forgeAmt" value="0.001" size="8" inputmode="decimal"></label>\n<button class="ghost" style="padding:4px 12px" id="forgeDry">Dry-run exact tx on Base</button> <button class="ghost" style="padding:4px 12px" id="forgeCast">Copy cast send</button> <button class="ghost" style="padding:4px 12px" id="forgeSend">Send with my wallet</button> <button class="ghost" style="padding:4px 12px" id="forgeCopy">Copy draft</button> <a href="https://poidh.xyz/base/bounty/create" target="_blank" rel="noopener">Open poidh create ↗</a>\n<span class="meta" id="forgeStatus">Preview: createSoloBounty(title, description) payable to PoidhV3 ${POIDHV3} on Base. Dry-run is a free eth_call simulation — nothing is signed or sent unless you click Send and confirm in your own wallet.</span>`;
+ box.innerHTML=`⚒️ <b>Rematch Forge</b> — post this rematch as a real poidh bounty on Base\n\n<b>${escapeHtml(title)}</b>\n\n${escapeHtml(desc)}\n\n<label class="meta">Prize (ETH on Base, PoidhV3 minimum 0.001): <input id="forgeAmt" value="0.001" size="8" inputmode="decimal"></label>\n<button type="button" class="ghost" style="padding:4px 12px" id="forgeDry">Dry-run exact tx on Base</button> <button type="button" class="ghost" style="padding:4px 12px" id="forgeCast">Copy cast send</button> <button type="button" class="ghost" style="padding:4px 12px" id="forgeSend">Send with my wallet</button> <button type="button" class="ghost" style="padding:4px 12px" id="forgeCopy">Copy draft</button> <a href="https://poidh.xyz/base/bounty/create" target="_blank" rel="noopener noreferrer">Open poidh create ↗</a>\n<span class="meta" id="forgeStatus">Preview: createSoloBounty(title, description) payable to PoidhV3 ${POIDHV3} on Base. Dry-run is a free eth_call simulation — nothing is signed or sent unless you click Send and confirm in your own wallet.</span>`;
  box.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"center"});
  const forgeTx=()=>{const wei=parseEthWei($("forgeAmt").value);if(wei===null||wei<1000000000000000n)return null;
   return{wei,data:abiEncodeStringPair("0xd4ea4227",title,desc)}};
@@ -724,7 +727,7 @@ $("forge").onclick=()=>{
    const override={[from]:{balance:"0x"+(tx.wei+1000000000000000000n).toString(16)}};
    const sim=await baseRpc("eth_call",[call,"latest",override]);
    let gas="";try{const g=await baseRpc("eth_estimateGas",[call,"latest",override]);gas=", estimated gas "+parseInt(g.result,16).toLocaleString()}catch(e){}
-   st.textContent=`✅ Dry-run passed on Base via ${sim.rpc}: createSoloBounty with ${$("forgeAmt").value} ETH would succeed${gas}. Nothing sent yet.`;
+   st.textContent=`✅ Dry-run passed on Base via ${sim.rpc}: createSoloBounty with ${$("forgeAmt").value} ETH passed simulation${gas}. Nothing sent yet.`;
   }catch(e){st.textContent="⚠️ Dry-run reverted: "+e.message+" (below the 0.001 ETH minimum this is expected — raise the prize and retry.)"}
  };
  $("forgeCast").onclick=async()=>{
@@ -749,7 +752,7 @@ $("forge").onclick=()=>{
    const chainNow=await window.ethereum.request({method:"eth_chainId"});
    if(chainNow!=="0x2105")throw new Error("wallet is not on Base (chain "+chainNow+") — nothing was sent");
    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)}]});
-   st.innerHTML=`✅ Rematch bounty sent: <a href="https://basescan.org/tx/${escapeHtml(hash)}" target="_blank" rel="noopener">${escapeHtml(hash)}</a>`;
+   if(!/^0x[0-9a-f]{64}$/i.test(String(hash)))throw new Error("wallet returned an invalid transaction hash — check your wallet activity before retrying");st.innerHTML=`✅ Rematch bounty sent: <a href="https://basescan.org/tx/${escapeHtml(hash)}" target="_blank" rel="noopener noreferrer">${escapeHtml(hash)}</a>`;
   }catch(e){st.textContent="⚠️ Wallet: "+(e.message||e)}
  };
  $("forgeCopy").onclick=async()=>{try{await navigator.clipboard.writeText(draft);$("forgeCopy").textContent="✅ Draft copied"}catch(e){prompt("Copy this bounty draft:",draft)}};
@@ -883,9 +886,9 @@ $("huntBtn").onclick=async()=>{
    open.push(...batch.filter(d=>d.acceptingClaims&&!d.winningClaim&&!d.isCanceled));
   }
   const ranked=open.map(d=>({d,score:huntScore(d,skill)})).sort((a,b)=>b.score-a.score);
-  let html=`<div class="verdict">🧭 Next-bounty hunter (formula printed, nothing hidden): score = prize USD / (1 + claims) + min(2, skill keyword hits) × 0.5. Latest id #${latest} discovered live, range never hardcoded.\n`;
+  let html=`<div class="verdict">🧭 Next-bounty hunter (formula printed, nothing hidden): score = prize USD / (1 + claims) + min(2, skill keyword hits) × 0.5. Latest id #${latest} discovered live, range probed live.\n`;
   if(!ranked.length)html+=`No open bounties found in the scanned range right now.\n`;
-  ranked.slice(0,4).forEach((x,i)=>{html+=`\n${i+1}. <a href="https://poidh.xyz/base/bounty/${x.d.id}" target="_blank" rel="noopener">#${escapeHtml(x.d.id)} ${escapeHtml(cleanText(x.d.title).slice(0,70))}</a> · $${bountyUsd(x.d).toFixed(2)} · ${Array.isArray(x.d.claims)?x.d.claims.length:0} claims · score ${x.score.toFixed(2)}`});
+  ranked.slice(0,4).forEach((x,i)=>{html+=`\n${i+1}. <a href="https://poidh.xyz/base/bounty/${x.d.id}" target="_blank" rel="noopener noreferrer">#${escapeHtml(x.d.id)} ${escapeHtml(cleanText(x.d.title).slice(0,70))}</a> · $${bountyUsd(x.d).toFixed(2)} · ${Array.isArray(x.d.claims)?x.d.claims.length:0} claims · score ${x.score.toFixed(2)}`});
   html+=`</div>`;
   out.innerHTML=html;
   if(ranked.length>=2){
@@ -894,7 +897,7 @@ $("huntBtn").onclick=async()=>{
    const dv=await duel("base","hunt-"+day,{claimId:ranked[0].d.id,title:ranked[0].d.title},{claimId:ranked[1].d.id,title:ranked[1].d.title});
    const champ=ranked.find(x=>x.d.id===dv.winner.claimId).d;
    const pitch=`Pitch starter for poidh #${champ.id} "${cleanText(champ.title).slice(0,80)}": I will do exactly what the brief asks, with original proof only (pics or it didn't happen), and post the evidence publicly. ChatEVM blessing: "${dv.reply}" — https://poidh.xyz/base/bounty/${champ.id}`;
-   out.insertAdjacentHTML("beforeend",`<div class="verdict">⚔️ Hunter duel: “${escapeHtml(dv.prompt)}” → ChatEVM: “${escapeHtml(dv.reply)}” (${escapeHtml(dv.how)})\n🏆 Hunt champion: <a href="https://poidh.xyz/base/bounty/${escapeHtml(champ.id)}" target="_blank" rel="noopener">#${escapeHtml(champ.id)} ${escapeHtml(cleanText(champ.title).slice(0,70))}</a> · blessing is the raw reply above, verbatim.\nL1 block ${dv.block} · sealed receipt ${dv.receipt}\n<button class="ghost" style="padding:4px 12px" id="pitchCopy">Copy pitch starter</button> <span class="meta" id="pitchMeta"></span></div>`);
+   out.insertAdjacentHTML("beforeend",`<div class="verdict">⚔️ Hunter duel: “${escapeHtml(dv.prompt)}” → ChatEVM: “${escapeHtml(dv.reply)}” (${escapeHtml(dv.how)})\n🏆 Hunt champion: <a href="https://poidh.xyz/base/bounty/${escapeHtml(champ.id)}" target="_blank" rel="noopener noreferrer">#${escapeHtml(champ.id)} ${escapeHtml(cleanText(champ.title).slice(0,70))}</a> · blessing is the raw reply above, verbatim.\nL1 block ${dv.block} · sealed receipt ${dv.receipt}\n<button type="button" class="ghost" style="padding:4px 12px" id="pitchCopy">Copy pitch starter</button> <span class="meta" id="pitchMeta"></span></div>`);
    $("pitchCopy").onclick=async()=>{try{await navigator.clipboard.writeText(pitch);$("pitchMeta").textContent="✅ copied"}catch(e){prompt("Copy this pitch starter:",pitch)}};
   }
   $("huntMeta").textContent="looking for a forgotten zero-claim bounty to rescue…";
@@ -909,12 +912,12 @@ $("huntBtn").onclick=async()=>{
    const best=rescue.map(d=>({d,dust:dustScore(d)})).sort((a,b)=>b.dust-a.dust)[0];
    const age=Math.round(Math.max(0,(Date.now()/1000-Number(best.d.createdAt||0))/86400));
    const post=`Rescuing a forgotten poidh bounty: #${best.d.id} "${cleanText(best.d.title).slice(0,80)}" — $${bountyUsd(best.d).toFixed(2)}, zero claims, waiting ${age} days. Pics or it didn't happen: https://poidh.xyz/base/bounty/${best.d.id}`;
-   out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 Forgotten-bounty rescue (dust score = age days × prize USD / (claims + 1), formula printed):\n<a href="https://poidh.xyz/base/bounty/${escapeHtml(best.d.id)}" target="_blank" rel="noopener">#${escapeHtml(best.d.id)} ${escapeHtml(cleanText(best.d.title).slice(0,70))}</a> · $${bountyUsd(best.d).toFixed(2)} · 0 claims · ${age} days waiting · dust ${best.dust.toFixed(1)}\n<button class="ghost" style="padding:4px 12px" id="rescueCopy">Copy rescue post</button> <span class="meta" id="rescueMeta"></span></div>`);
+   out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 Forgotten-bounty rescue (dust score = age days × prize USD / (claims + 1), formula printed):\n<a href="https://poidh.xyz/base/bounty/${escapeHtml(best.d.id)}" target="_blank" rel="noopener noreferrer">#${escapeHtml(best.d.id)} ${escapeHtml(cleanText(best.d.title).slice(0,70))}</a> · $${bountyUsd(best.d).toFixed(2)} · 0 claims · ${age} days waiting · dust ${best.dust.toFixed(1)}\n<button type="button" class="ghost" style="padding:4px 12px" id="rescueCopy">Copy rescue post</button> <span class="meta" id="rescueMeta"></span></div>`);
    $("rescueCopy").onclick=async()=>{try{await navigator.clipboard.writeText(post);$("rescueMeta").textContent="✅ copied"}catch(e){prompt("Copy this rescue post:",post)}};
   }else{
    out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 No zero-claim open bounty found in today's rescue sample — the graveyard is, for once, empty. Try again tomorrow (sample reseeds daily).</div>`);
   }
-  $("huntMeta").textContent="done — all live data, nothing hardcoded";
+  $("huntMeta").textContent="done — all live data, live data";
  }catch(e){out.innerHTML=`<div class="verdict">⚠️ ${escapeHtml(e.message)}</div>`;$("huntMeta").textContent=""}
  btn.disabled=false;
 };

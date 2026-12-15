@@ -20,7 +20,8 @@ function decodeClaim(result){
   accepted:parseInt(w(7),16)!==0};
 }
 const strictId=v=>/^\d+$/.test(String(v).trim())?parseInt(String(v).trim(),10):NaN;
-$("tribBtn").onclick=async()=>{
+let tribunalCancelled=false;
+$("tribBtn").onclick=async()=>{tribunalCancelled=false;const _tc=$("tribCancel");if(_tc)_tc.hidden=false;
  const btn=$("tribBtn"),out=$("tribOut"),meta=$("tribMeta");
  const raw=$("tribId").value.trim();
  const m=raw.match(/(base|arbitrum|mainnet|ethereum)\/bounty\/(\d+)/i);
@@ -50,11 +51,11 @@ $("tribBtn").onclick=async()=>{
    }
    if(walkIncomplete)onchainCount="≥"+onchainCount+" (walk interrupted by RPC error)";
   }
-  let claims=d.claims.slice();
+  let claims=d.claims.slice(0,100);const claimsCapped=d.claims.length>claims.length;
   meta.textContent=`${d._staleAt?"⚠️ poidh fetch failed, showing last good copy from "+new Date(d._staleAt).toLocaleTimeString()+" · ":""}${d.claims.length} claims loaded (all judged, bounded concurrency) · contract bountyClaims walk found ${onchainCount===null?"not checked on this chain":(typeof onchainCount==="number"&&onchainCount>=d.claims.length+2?"≥":"")+onchainCount} · pinning one L1 block…`;
   const pinned=await fetchBlockInfo();
   const judged=[];let failed=0;
-  for(let i=0;i<claims.length;i+=6){
+  for(let i=0;i<claims.length;i+=6){if(tribunalCancelled)throw new Error("Tribunal cancelled — no verdict was produced.");
    const settled=await Promise.allSettled(claims.slice(i,i+6).map(async c=>{
     let word=distillPrompt((c.title||"")+" "+(c.description||""))||duelWord(c,new Set());
     const seed=await sha256hex(`guess-the-winner-tribunal:${chain}:${d.onChainId??id}:${c.claimId}`);
@@ -75,12 +76,12 @@ $("tribBtn").onclick=async()=>{
   if(!judged.length)throw new Error("Claims loaded, but every ChatEVM tribunal call failed. Try again in a moment.");
   judged.sort((a,b)=>b.score-a.score||a.c.claimId-b.c.claimId);
   const humanId=d.winningClaim?.claimId;
-  const complete=!failed&&judged.length===claims.length&&!d._staleAt&&(typeof onchainCount!=="number"||onchainCount===claims.length);const agree=complete&&humanId!=null&&judged[0].c.claimId===humanId;
-  out.innerHTML=`<p class="meta">⚖️ Tribunal ${complete?"verdict":"provisional ranking — incomplete read, no winner declared"} for ${escapeHtml(cleanText(d.title).slice(0,70))} — score = sha256(reply) mod 10,000, deliberately arbitrary, printed here so nobody mistakes it for wisdom.${humanId!=null?` Issuer paid claim #${escapeHtml(humanId)}: ChatEVM ${complete?(agree?"<b>AGREES</b> ✅":"<b>DISAGREES</b>"):"comparison withheld until complete"} with the human.`:" No human winner yet."}${failed?` ${failed} claim(s) skipped after L1 errors.`:""}</p>`+
+  const complete=!claimsCapped&&!failed&&judged.length===claims.length&&!d._staleAt&&(typeof onchainCount!=="number"||onchainCount===claims.length);const agree=complete&&humanId!=null&&judged[0].c.claimId===humanId;const compareText=!complete?"comparison withheld until the read is complete":agree?"<b>AGREES</b> ✅ with the human":"<b>DISAGREES</b> with the human";
+  out.innerHTML=`<p class="meta">⚖️ Tribunal ${complete?"verdict":"provisional ranking — incomplete read, no winner declared"} for ${escapeHtml(cleanText(d.title).slice(0,70))} — score = sha256(reply) mod 10,000, deliberately arbitrary, printed here so nobody mistakes it for wisdom.${humanId!=null?` Issuer paid claim #${escapeHtml(humanId)}: ChatEVM ${compareText}.`:" No human winner yet."}${failed?` ${failed} claim(s) skipped after L1 errors.`:""}</p>`+
    judged.map((j,i)=>`<div class="rankrow ${j.c.claimId===humanId?"human":""}"><b>#${i+1}</b><div><b>${escapeHtml(displayTitle(j.c).slice(0,64))}</b>${j.c.claimId===humanId?' <span class="tag i">🏆 ISSUER PAID</span>':""}<div class="meta">asked “${escapeHtml(j.prompt)}” → “${escapeHtml(j.reply)}”</div><div class="bar"><i style="width:${j.score/100}%"></i></div></div><b>${j.score}</b></div>`).join("");
   meta.textContent=`Done: ${judged.length}/${claims.length} claims judged${complete?" · complete":" · INCOMPLETE"} on shared L1 block ${pinned.block}. Same bounty + same claims = same replies, forever.`;
  }catch(e){meta.textContent="⚠️ "+e.message}
- finally{btn.disabled=false;document.querySelectorAll(".preset").forEach(b=>b.disabled=false)}
+ finally{btn.disabled=false;const _tc=$("tribCancel");if(_tc)_tc.hidden=true;document.querySelectorAll(".preset").forEach(b=>b.disabled=false)}
 };
 function forgeLabTx(){
  const title=$("forgeLabTitle").value.trim(),desc=$("forgeLabDesc").value.trim();
@@ -132,18 +133,18 @@ function updateForgePreview(){
  if(!tx){
   forgeSimSeq++;clearTimeout(forgeSimTimer);
   $("forgePvTitle").textContent="";$("forgePvDesc").textContent="";$("forgePvTx").textContent="";
-  st.textContent="Preview appears here before anything is signed. Fill the draft (prize at least 0.001 ETH) and the exact transaction auto dry-runs against Base.";
+  st.textContent="Preview appears here before anything is signed. Fill the draft (prize at least 0.001 ETH) and the exact transaction auto dry-runs against the selected chain.";
   $("forgeAmtHint").textContent="Fill title, description and a prize of at least 0.001 ETH (poidh's minimum).";
-  if(sign){sign.removeAttribute("href");sign.setAttribute("aria-disabled","true")}
+  if(sign){sign.removeAttribute("href");sign.setAttribute("aria-disabled","true");sign.tabIndex=-1}
   return;
  }
  $("forgeAmtHint").textContent="poidh's minimum is 0.001 ETH. Open: anyone can add to the reward and chip-ins vote. Solo: only you fund it, you pick the winner.";
  $("forgePvTitle").textContent=tx.title;
  $("forgePvDesc").textContent=tx.desc;
  $("forgePvTx").textContent=`${tx.kind==="open"?"createOpenBounty":"createSoloBounty"}(title, description) on ${chainCore(tx.chain)} (${chainInfo(tx.chain).name}), value ${$("forgeLabAmt").value.trim()} ETH, ${(tx.data.length-2)/2} bytes of calldata.`;
- if(sign){sign.href=forgeSignUrl(tx);sign.removeAttribute("aria-disabled")}
+ if(sign){sign.href=forgeSignUrl(tx);sign.removeAttribute("aria-disabled");sign.tabIndex=0}
  const seq=++forgeSimSeq;
- st.textContent="Checking the transaction against ${chainInfo(tx.chain).name}…";
+ st.textContent=`Checking the transaction against ${chainInfo(tx.chain).name}…`;
  clearTimeout(forgeSimTimer);
  forgeSimTimer=setTimeout(async()=>{
   try{
@@ -151,10 +152,10 @@ function updateForgePreview(){
    const minWei=BigInt(min.result);
    const sim=await simulateForgeTx(tx);
    if(seq!==forgeSimSeq)return;
-   st.innerHTML=`✅ Dry run on ${chainInfo(tx.chain).name} just now via ${escapeHtml(sim.rpc)}: it goes through${sim.gas?` (about ${Math.round(sim.gas/1000)}k gas, a few cents)`:""} (on-chain minimum ${Number(minWei)/1e18} ETH). Nothing was sent.<br>calldata <code>${tx.data.slice(0,74)}…</code>`;
+   st.innerHTML=`✅ Dry run on ${chainInfo(tx.chain).name} just now via ${escapeHtml(sim.rpc)}: simulation passed${sim.gas?` (about ${Math.round(sim.gas/1000)}k gas)`:""} (on-chain minimum ${Number(minWei)/1e18} ETH). Nothing was sent.<br>calldata <code>${tx.data.slice(0,74)}…</code>`;
   }catch(e){
    if(seq!==forgeSimSeq)return;
-   st.textContent="⚠️ Dry run on ${chainInfo(tx.chain).name} failed: "+e.message+" (below the 0.001 ETH minimum this is expected — raise the prize and retry.)";
+   st.textContent=`⚠️ Dry run on ${chainInfo(tx.chain).name} failed: `+e.message+" (below the 0.001 ETH minimum this is expected — raise the prize and retry.)";
   }
  },400);
 }
@@ -197,7 +198,7 @@ async function sendForgeWithWallet(tx,st){
 }
 async function sendForgeWithProvider(provider,tx,st){
  const info=chainInfo(tx.chain);st.textContent="Asking your wallet to connect… check the preview there: "+info.name+", PoidhV3, "+$("forgeLabAmt").value.trim()+" ETH.";
- const accounts=await provider.request({method:"eth_requestAccounts"});
+ const accounts=await provider.request({method:"eth_requestAccounts"});if(!Array.isArray(accounts)||!/^0x[0-9a-f]{40}$/i.test(String(accounts[0]||"")))throw new Error("wallet returned no valid account — nothing was sent");
  const chainId=await provider.request({method:"eth_chainId"});
  if(chainId!==info.hex){
   st.textContent="Switching your wallet to "+info.name+"…";
@@ -214,7 +215,7 @@ async function sendForgeWithProvider(provider,tx,st){
  const accountsNow=await provider.request({method:"eth_accounts"});if(!accountsNow[0]||accountsNow[0].toLowerCase()!==accounts[0].toLowerCase())throw new Error("wallet account changed — nothing was sent");
  st.textContent="Confirm the bounty in your wallet…";
  const hash=await provider.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:chainCore(tx.chain),data:tx.data,value:"0x"+tx.wei.toString(16)}]});
- st.innerHTML=`Sent. Waiting for ${info.name} to include it: <a href="${info.explorer}/tx/${escapeHtml(hash)}" target="_blank" rel="noopener">${escapeHtml(hash.slice(0,10))}…</a>`;
+ if(!/^0x[0-9a-f]{64}$/i.test(String(hash)))throw new Error("wallet returned an invalid transaction hash — check wallet activity before retrying");st.innerHTML=`Sent. Waiting for ${info.name} to include it: <a href="${info.explorer}/tx/${escapeHtml(hash)}" target="_blank" rel="noopener noreferrer">${escapeHtml(hash.slice(0,10))}…</a>`;
  const receipt=await waitBaseReceipt(hash,tx.chain);
  if(!receipt||receipt.status!=="0x1")throw new Error("the transaction did not go through on "+info.name);
  return{hash,onchainId:bountyIdFromReceipt(receipt,tx.chain)};
@@ -232,7 +233,7 @@ $("forgeLabSend").onclick=async()=>{
   const sent=await sendForgeWithWallet(tx,st);
   if(sent){
    const web=sent.onchainId!==null?sent.onchainId+chainInfo(tx.chain).offset:null;
-   st.innerHTML=`✅ Your bounty is live on poidh: ${web?`<a href="https://poidh.xyz/${tx.chain}/bounty/${escapeHtml(web)}" target="_blank" rel="noopener">bounty #${escapeHtml(web)}</a>`:`<a href="${chainInfo(tx.chain).explorer}/tx/${escapeHtml(sent.hash)}" target="_blank" rel="noopener">view the transaction</a>`}. Share it so people can claim.`;
+   st.innerHTML=`✅ Your bounty is live on poidh: ${web?`<a href="https://poidh.xyz/${tx.chain}/bounty/${escapeHtml(web)}" target="_blank" rel="noopener noreferrer">bounty #${escapeHtml(web)}</a>`:`<a href="${chainInfo(tx.chain).explorer}/tx/${escapeHtml(sent.hash)}" target="_blank" rel="noopener noreferrer">view the transaction</a>`}. Share it so people can claim.`;
    if(typeof loadDareBoard==="function")loadDareBoard();
   }
  }catch(e){
@@ -262,16 +263,16 @@ $("nftBtn").onclick=async()=>{
     else{try{const r=await fetchTimeout(uri,{},8000);if(!r.ok)throw new Error("metadata HTTP "+r.status);
      const ct=r.headers.get("content-type")||"";
      if(ct.startsWith("image/"))media=uri;
-     else{const j=await r.json();let m=j.animation_url||j.image||j.image_url||"";if(m&&!/^(https?:|ipfs:|data:)/i.test(m))m=new URL(m,uri).href;media=ipfsToHttp(m)||m}
+     else{const txt=await r.text();if(txt.length>1048576)throw new Error("metadata too large");const j=JSON.parse(txt);let m=j.animation_url||j.image||j.image_url||"";if(m&&!/^(https?:|ipfs:|ar:|data:image\/|data:video\/)/i.test(m)){try{m=new URL(m,uri).href}catch(e){m=""}}media=ipfsToHttp(m)||(/^(https:\/\/|data:(image|video)\/)/i.test(m)?m:"")}
     }catch(e){media=""}}
    }
   }catch(e){}
   meta.textContent=`On-chain claim token #${claim.id} · belongs to on-chain bounty #${claim.bountyId} · issuer ${claim.issuer}${claim.accepted?" · accepted 🏆":""}`;
   out.innerHTML=`<div class="ttl" style="font-weight:800">${escapeHtml(cleanText(claim.name).slice(0,90)||"Claim #"+id)}</div>
   <p class="meta">${escapeHtml(cleanText(claim.description).slice(0,300))}</p>
-  ${media?(/\.(mp4|webm|mov)(\?|$)/i.test(media)?`<video class="nftmedia" src="${escapeHtml(media)}" controls playsinline preload="metadata"></video>`:`<img class="nftmedia" src="${escapeHtml(media)}" alt="Claim proof media for token ${id}" referrerpolicy="no-referrer" onerror="this.remove()">`):'<p class="meta">🖼️ media could not be resolved from tokenURI</p>'}
+  ${media?(/\.(mp4|webm|mov)(\?|$)/i.test(media)?`<video class="nftmedia" src="${escapeHtml(media)}" controls playsinline preload="metadata"></video>`:`<img class="nftmedia js-gateway-img" src="${escapeHtml(media)}" alt="Claim proof media for token ${id}" referrerpolicy="no-referrer" class="nftmedia js-remove-on-error">`):'<p class="meta">🖼️ media could not be resolved from tokenURI</p>'}
   <div class="lenses" id="nftLenses"><p class="meta">🎨 Critic calling L1 through 3 lenses…</p></div>
-  <p class="meta">Proof: <button class="ghost" style="padding:4px 12px" id="nftProof">Copy cast call</button> <span id="nftProofMeta"></span></p>`;
+  <p class="meta">Proof: <button type="button" class="ghost" style="padding:4px 12px" id="nftProof">Copy cast call</button> <span id="nftProofMeta"></span></p>`;
   $("nftProof").onclick=async()=>{
    const cmd=`cast call ${chainCore(chain)} 0xa888c2cd${abiWord(id)} --rpc-url ${chainInfo(chain).rpc}`;
    try{await navigator.clipboard.writeText(cmd);$("nftProofMeta").textContent="✅ copied"}catch(e){prompt("Copy this cast call:",cmd)}
@@ -446,7 +447,7 @@ async function replayFrontDoor(prompt,seed){
  const{result,rpc}=await ethCallL1(FRONTDOOR,replayCalldata(seed.replace(/^0x/,""),prompt));
  return{...decodeAnswerStruct(result),rpc};
 }
-const dareTitleFor=reply=>`ChatEVM dare: "${cleanDareLine(reply)}"`.slice(0,200);
+const dareTitleFor=reply=>{let line=cleanDareLine(reply);if(line.length>180)line=line.slice(0,177).replace(/\s+\S*$/,"")+"…";return `ChatEVM dare: "${line}"`};
 function dareDescriptionFor(d){
  const m=proofModeOf(d.seed);
  const lines=[
@@ -559,8 +560,8 @@ function showDareTicket(d,kicker){
 <b>${escapeHtml(m.name)}.</b> ${escapeHtml(m.ask)}
 Dare ${escapeHtml(d.seed.slice(2,8).toUpperCase())} · ${d.replayed?"replayed at":"Ethereum block"} ${d.block?Number(d.block).toLocaleString("en-US"):"now"} · the model read “${escapeHtml(d.read)}” · ${d.draws?`clearest of ${d.draws} draws (readability rule printed in the Lab notes)`:"rewritten from its seed"}
 Prompt “${escapeHtml(d.prompt)}” · seed ${escapeHtml(d.seed)}
-Forge Lab draft below is filled with the exact title, proof mode and authorship tag — preview it, dry-run it, then post only from your own wallet if you choose.
-<button class="ghost" style="padding:4px 12px" id="dareAgain">Draw again</button> <button class="ghost" style="padding:4px 12px" id="dareShare">Share dare</button> <button class="ghost" style="padding:4px 12px" id="dareCard">Dare PNG</button> <button class="ghost" style="padding:4px 12px" id="dareVerify">Verify authorship via replay()</button> <a href="https://etherscan.io/address/${FRONTDOOR}#readContract" target="_blank" rel="noopener">Replay it yourself on Etherscan ↗</a> <span class="meta" id="dareVerifyMeta"></span></div>`;
+Forge Lab draft above is filled with the exact title, proof mode and authorship tag — preview it, dry-run it, then post only from your own wallet if you choose.
+<button type="button" class="ghost" style="padding:4px 12px" id="dareAgain">Draw again</button> <button type="button" class="ghost" style="padding:4px 12px" id="dareShare">Share dare</button> <button type="button" class="ghost" style="padding:4px 12px" id="dareCard">Dare PNG</button> <button type="button" class="ghost" style="padding:4px 12px" id="dareVerify">Verify authorship via replay()</button> <a href="https://etherscan.io/address/${FRONTDOOR}#readContract" target="_blank" rel="noopener noreferrer">Replay it yourself on Etherscan ↗</a> <span class="meta" id="dareVerifyMeta"></span></div>`;
  const nextTitle=dareTitleFor(d.reply),nextDesc=dareDescriptionFor(d);
  const userEdited=($("forgeLabTitle").value&&$("forgeLabTitle").value!==lastAutoForgeTitle)||($("forgeLabDesc").value&&$("forgeLabDesc").value!==lastAutoForgeDesc);
  if(!userEdited||confirm("Replace your edited Forge Lab draft with this dare?")){
@@ -630,10 +631,10 @@ async function loadSequelCards(){
   const cardHtml=(x,img)=>{
    const web=x.b.id+WEBSITE_OFFSET;
    const paid=x.d&&x.d.amount?BigInt(x.d.amount):x.b.amount;
-   return`<div class="lens" style="margin:8px 0">${img?`<img class="nftmedia" src="${escapeHtml(img)}" alt="Winning proof for ${escapeHtml(cleanText(x.b.name).slice(0,60))}" referrerpolicy="no-referrer" onerror="this.remove()">`:""}
+   return`<div class="lens" style="margin:8px 0">${img?`<img class="nftmedia js-gateway-img" src="${escapeHtml(img)}" alt="Winning proof for ${escapeHtml(cleanText(x.b.name).slice(0,60))}" referrerpolicy="no-referrer" class="nftmedia js-remove-on-error">`:""}
    <div class="who">Finished bounty</div><b>${escapeHtml(cleanText(x.b.name).slice(0,80))}</b>
-   <div class="meta">Won by “${escapeHtml(x.c.name.trim().slice(0,80))}” · <a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener">poidh #${web}</a>, ${fmtEthWei(paid)} ETH paid out</div>
-   <button class="ghost seqWrite" data-web="${web}" data-name="${escapeHtml(x.c.name.trim().slice(0,120))}" style="padding:6px 14px;margin-top:8px">Write the sequel</button></div>`;
+   <div class="meta">Winning claim: “${escapeHtml(x.c.name.trim().slice(0,80))}” · <a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener noreferrer">poidh #${web}</a>, ${fmtEthWei(paid)} ETH paid out</div>
+   <button type="button" class="ghost seqWrite" data-web="${web}" data-name="${escapeHtml(x.c.name.trim().slice(0,120))}" style="padding:6px 14px;margin-top:8px">Write the sequel</button></div>`;
   };
   async function worker(){
    while(next<cands.length&&shown<8){
@@ -702,7 +703,7 @@ async function loadDareBoard(){
    const web=b.id+WEBSITE_OFFSET,tag=parseDareTag(b.description),state=bountyStateOnchain(b);
    const line=quotedDareLine(b.name,b.description)||b.name;
    return`<div class="verdict dare-board-card" data-state="${state}" data-web="${web}">🎲 “${escapeHtml(cleanDareLine(line))}”
-${escapeHtml(proofModeOf(tag.seed).name)} · <a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener">poidh #${web}</a>, ${fmtEthWei(b.amount)} ETH, ${state==="open"?"open for claims":state==="paid"?"paid out":"cancelled"} · ${b.createdAt?Math.max(0,Math.floor((Date.now()/1000-b.createdAt)/86400))+"d old":"age unknown"} · <span class="boardClaims" id="boardClaims${b.id}">claims…</span><span class="meta" id="boardBadge${b.id}">Checking with ChatEVM…</span></div>`;
+${escapeHtml(proofModeOf(tag.seed).name)} · <a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener noreferrer">poidh #${web}</a>, ${fmtEthWei(b.amount)} ETH, ${state==="open"?"open for claims":state==="paid"?"paid out":"cancelled"} · ${b.createdAt?Math.max(0,Math.floor((Date.now()/1000-b.createdAt)/86400))+"d old":"age unknown"} · <span class="boardClaims" id="boardClaims${b.id}">claims…</span><span class="meta" id="boardBadge${b.id}">Checking with ChatEVM…</span></div>`;
   }).join("");
   for(const b of bs){
    fetchBountyData("base",b.id+WEBSITE_OFFSET).then(d=>{const el=$("boardClaims"+b.id);if(el)el.textContent=d&&Array.isArray(d.claims)?d.claims.length+" claims":"claims unknown"}).catch(()=>{});
@@ -737,7 +738,7 @@ The bounty says: “${escapeHtml(v.claimed||"(no quoted line)")}”
 ChatEVM replay says: “${escapeHtml(v.replayed)}”
 Prompt the model read: “${escapeHtml(v.read)}”
 Seed: ${escapeHtml(v.tag.seed)}${v.tag.sequel?`\nSequel to: poidh #${v.tag.sequel}`:""}
-<a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener">Open poidh #${web}</a></div>`;
+<a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener noreferrer">Open poidh #${web}</a></div>`;
  }catch(e){
   out.innerHTML=`<div class="verdict">⚠️ Could not finish the check: ${escapeHtml(e.message)}. Try again.</div>`;
  }
@@ -894,14 +895,14 @@ $("mangaTry").onclick=async()=>{const seq=++mangaTrySeq;
   const ruling=judged===0?"UNVERIFIABLE from this browser — no ruling":score/judged>=0.8?"NOT GUILTY of being boring":score/judged>=0.5?"GUILTY of minor paperwork crimes":"GUILTY — evidence missing or broken";
   const shareText=`Manga Court verdict on poidh #${id} claim #${c.claimId}: ${ruling} (evidence ${score}/${judged} verified${unknown?", "+unknown+" unverifiable":""}). ChatEVM said "${v.reply}"`;
   $("mangaOut").innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px">
-<div class="lens"><div class="who">📖 Panel 1 · Defendant</div><div style="font-size:34px">🧑‍⚖️</div><b>${escapeHtml(displayTitle(c).slice(0,70))}</b><div class="meta">claim #${escapeHtml(c.claimId)} · ${escapeHtml(c.farcasterHandle||c.twitterHandle||(String(c.issuerAddress||"").length>14?String(c.issuerAddress).slice(0,6)+"…"+String(c.issuerAddress).slice(-4):c.issuerAddress||""))}</div>${img?`<img class="nftmedia" src="${escapeHtml(img)}" alt="Proof image for ${escapeHtml(displayTitle(c).slice(0,60))}" referrerpolicy="no-referrer" data-cands="${escapeHtml(imageCandidates(img).join("|"))}" onerror="var c=this.dataset.cands.split('|'),i=c.indexOf(this.src);if(i+1<c.length)this.src=c[i+1];else this.outerHTML='<div class=&quot;meta&quot;>Proof image could not be loaded from any gateway.</div>'">`:'<div class="meta">Proof image could not be loaded.</div>'}</div>
+<div class="lens"><div class="who">📖 Panel 1 · Defendant</div><div style="font-size:34px">🧑‍⚖️</div><b>${escapeHtml(displayTitle(c).slice(0,70))}</b><div class="meta">claim #${escapeHtml(c.claimId)} · ${escapeHtml(c.farcasterHandle||c.twitterHandle||(String(c.issuerAddress||"").length>14?String(c.issuerAddress).slice(0,6)+"…"+String(c.issuerAddress).slice(-4):c.issuerAddress||""))}</div>${img?`<img class="nftmedia js-gateway-img" src="${escapeHtml(img)}" alt="Proof image for ${escapeHtml(displayTitle(c).slice(0,60))}" referrerpolicy="no-referrer" data-cands="${escapeHtml(imageCandidates(img).join("|"))}" class="js-gateway-img">`:'<div class="meta">Proof image could not be loaded.</div>'}</div>
 <div class="lens"><div class="who">💼 Panel 2 · Evidence (links actually fetched)</div>${checks.map(x=>`<div>${icon(x[1].state)} ${x[0]} <span class="meta">${x[1].state==="ok"?"verified"+(x[1].status?" HTTP "+x[1].status:""):x[1].state==="broken"?"broken/missing"+(x[1].status?" HTTP "+x[1].status:""):"not counted — unverifiable from browser"} · ${escapeHtml(String(x[2]).slice(0,90))}</span></div>`).join("")}<div class="bar"><i style="width:${judged?score/judged*100:0}%"></i></div><div class="meta">Evidence Duel Meter ${score}/${judged} verified${unknown?" · "+unknown+" unverifiable, not counted against the defendant":""} (checklist printed, not model wisdom)</div></div>
 <div class="lens"><div class="who">📺 Panel 3 · Retro TV</div><div style="position:relative;background:linear-gradient(135deg,#1d4a32,#7a2a2a);border:2px solid #888;border-radius:8px;overflow:hidden;min-height:180px">
-${img?`<img src="${escapeHtml(img)}" alt="Claim proof preview for ${escapeHtml(displayTitle(c).slice(0,60))}" loading="eager" referrerpolicy="no-referrer" data-cands="${escapeHtml(imageCandidates(img).join("|"))}" onerror="var c=this.dataset.cands.split('|'),i=c.indexOf(this.src);if(i+1<c.length)this.src=c[i+1];else this.outerHTML='<div style=&quot;padding:28px 16px;text-align:center&quot;><div style=&quot;font-size:34px&quot;>📺</div><div class=&quot;meta&quot;>Proof photo dead on every gateway — the live app link below is the evidence.</div></div>'" style="width:100%;height:180px;object-fit:cover;display:block;opacity:.92">`:`<div style="padding:28px 16px;text-align:center"><div style="font-size:34px">📺</div><b>${escapeHtml(displayTitle(c).slice(0,60))}</b><div class="meta">No proof photo on this claim — the live app link below is the evidence.</div></div>`}
+${img?`<img src="${escapeHtml(img)}" alt="Claim proof preview for ${escapeHtml(displayTitle(c).slice(0,60))}" loading="eager" referrerpolicy="no-referrer" data-cands="${escapeHtml(imageCandidates(img).join("|"))}" class="js-gateway-img" style="width:100%;height:180px;object-fit:cover;display:block;opacity:.92">`:`<div style="padding:28px 16px;text-align:center"><div style="font-size:34px">📺</div><b>${escapeHtml(displayTitle(c).slice(0,60))}</b><div class="meta">No proof photo on this claim — the live app link below is the evidence.</div></div>`}
 </div><div id="mangaTvSlot"></div>
-<div class="meta" style="margin-top:6px">TV shows the claim proof first so it is never blank. ${live?`Live app: <a href="${escapeHtml(live)}" target="_blank" rel="noopener">${escapeHtml(live.replace(/^https?:\/\//,"").slice(0,60))} ↗</a> · status ${liveProbe.state}${liveProbe.status?" HTTP "+liveProbe.status:""}`:"No live URL extracted from claim."}</div>
-${live?`<div class="row" style="margin-top:6px"><button class="ghost" id="mangaTvLoad" style="padding:6px 14px">▶ Load live preview in TV</button></div><div class="meta" id="mangaTvMeta">Some sites block embedding (X-Frame-Options/CSP); if the TV stays blank after loading, open the live app link instead.</div>`:""}</div>
-<div class="lens"><div class="who">🔨 Panel 4 · Ruling</div><div class="say">“${escapeHtml(v.reply)}”</div><div class="meta">asked “${escapeHtml(v.prompt)}” · L1 block ${v.block} · seed 0x${v.seed.slice(0,10)}…</div><b>${ruling}</b><div class="row" style="margin-top:8px"><button class="ghost" id="mangaReask">RE-ASK L1</button><button class="ghost" id="mangaCast">Copy cast call</button></div><div class="row" style="margin-top:8px"><a target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(shareText)}">Share verdict to X ↗</a><a target="_blank" rel="noopener" href="https://warpcast.com/~/compose?text=${encodeURIComponent(shareText)}">Share to Farcaster ↗</a></div><div class="meta">Human voters decide the real winner.</div></div></div>`;
+<div class="meta" style="margin-top:6px">TV shows the claim proof first so it is never blank. ${live?`Live app: <a href="${escapeHtml(live)}" target="_blank" rel="noopener noreferrer">${escapeHtml(live.replace(/^https?:\/\//,"").slice(0,60))} ↗</a> · status ${liveProbe.state}${liveProbe.status?" HTTP "+liveProbe.status:""}`:"No live URL extracted from claim."}</div>
+${live?`<div class="row" style="margin-top:6px"><button type="button" class="ghost" id="mangaTvLoad" style="padding:6px 14px">▶ Load live preview in TV</button></div><div class="meta" id="mangaTvMeta">Some sites block embedding (X-Frame-Options/CSP); if the TV stays blank after loading, open the live app link instead.</div>`:""}</div>
+<div class="lens"><div class="who">🔨 Panel 4 · Ruling</div><div class="say">“${escapeHtml(v.reply)}”</div><div class="meta">asked “${escapeHtml(v.prompt)}” · L1 block ${v.block} · seed 0x${v.seed.slice(0,10)}…</div><b>${ruling}</b><div class="row" style="margin-top:8px"><button type="button" class="ghost" id="mangaReask">REPLAY TESTIMONY</button><button type="button" class="ghost" id="mangaCast">Copy cast call</button></div><div class="row" style="margin-top:8px"><a target="_blank" rel="noopener noreferrer" href="https://x.com/intent/post?text=${encodeURIComponent(shareText)}">Share verdict to X ↗</a><a target="_blank" rel="noopener noreferrer" href="https://warpcast.com/~/compose?text=${encodeURIComponent(shareText)}">Share to Farcaster ↗</a></div><div class="meta">Winner selection follows the bounty type (issuer for solo, chip-in vote for open).</div></div></div>`;
   const tvBtn=$("mangaTvLoad");
   if(tvBtn)tvBtn.onclick=()=>{
    tvBtn.disabled=true;$("mangaTvMeta").textContent="loading live preview…";
@@ -910,7 +911,7 @@ ${live?`<div class="row" style="margin-top:6px"><button class="ghost" id="mangaT
    const frame=document.createElement("iframe");
    frame.title="Live app preview";frame.src=live;
    frame.setAttribute("sandbox","allow-scripts");
-   frame.referrerPolicy="strict-origin-when-cross-origin";
+   frame.referrerPolicy="no-referrer";frame.loading="lazy";frame.setAttribute("allow","");
    frame.style.cssText="width:100%;height:260px;border:2px solid #888;border-radius:8px;background:#fff;display:block;margin-top:8px";
    let loaded=false;
    frame.onload=()=>{loaded=true;$("mangaTvMeta").textContent="preview loaded below the proof photo — if that frame looks blank, the site blocks embedding; use the live app link. The proof above stays either way."};
@@ -946,7 +947,7 @@ renderLifetime();renderResume();
 document.addEventListener("keydown",e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
- if(!game||game.picked!==null||!game.cards||$("game").hidden)return;
+ if(!game||game.picked!==null||!game.cards||$("game").hidden)return;if(!$("game").contains(document.activeElement))return;
  const n=parseInt(e.key,10);
  if(n>=1&&n<=game.cards.length)pick(n-1);
 });
@@ -984,15 +985,20 @@ if(q.get("match")){
  const target=q.get("target")===null?null:Math.min(rounds,Math.max(0,Math.floor(+q.get("target"))||0));
  const targetBot=q.get("bot")===null?null:Math.min(rounds,Math.max(0,Math.floor(+q.get("bot"))||0));
  const seedCards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||(seed.startsWith("daily-")||seed.startsWith("custom-")||seed.startsWith("tour-")?seed:"match-"+seed);
- const qid=Number.isInteger(+q.get("id"))&&+q.get("id")>0?+q.get("id"):null;
- const listed=(q.get("list")||"").split(",").map(x=>x.split(":")).filter(x=>["base","arbitrum","mainnet"].includes(x[0])&&Number.isInteger(+x[1])&&+x[1]>0).map(x=>[x[0],+x[1]]);
+ const qid=Number.isInteger(+q.get("id"))&&+q.get("id")>0&&+q.get("id")<=1000000000?+q.get("id"):null;
+ const listed=(q.get("list")||"").split(",").map(x=>x.split(":")).filter(x=>["base","arbitrum","mainnet"].includes(x[0])&&Number.isInteger(+x[1])&&+x[1]>0&&+x[1]<=1000000000).map(x=>[x[0],+x[1]]);
  const poolList=shuffle(POOL,seededRand(seedCards));
  const list=qid?[[["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base",qid]]
   :listed.length?[...listed,...poolList.filter(x=>!listed.some(y=>y[0]===x[0]&&y[1]===x[1]))]
   :poolList;
  startGame(list,Math.min(rounds,list.length),"match "+seed,seedCards,{seed,target,targetBot});
-}else if(q.get("id")&&Number.isInteger(+q.get("id"))&&+q.get("id")>0){const ch=["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base";if(["4","6","8"].includes(q.get("diff")))$("diff").value=q.get("diff");const cards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||("custom-"+ch+"-"+q.get("id"));startGame([[ch,+q.get("id")]],1,"live bounty",cards,{seed:cards})}
+}else if(q.get("id")&&Number.isInteger(+q.get("id"))&&+q.get("id")>0&&+q.get("id")<=1000000000){const ch=["base","arbitrum","mainnet"].includes(q.get("chain"))?q.get("chain"):"base";if(["4","6","8"].includes(q.get("diff")))$("diff").value=q.get("diff");const cards=(q.get("cards")||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,60)||("custom-"+ch+"-"+q.get("id"));startGame([[ch,+q.get("id")]],1,"live bounty",cards,{seed:cards})}
 
+document.addEventListener("error",e=>{const t=e.target;if(!t||t.tagName!=="IMG")return;
+ if(t.classList.contains("js-remove-on-error")){t.remove();return}
+ if(t.classList.contains("js-gateway-img")&&t.dataset.cands){const c=t.dataset.cands.split("|"),i=c.indexOf(t.src);if(i+1<c.length)t.src=c[i+1];else{const d=document.createElement("div");d.className="meta";d.textContent="Proof image could not be loaded from any gateway.";t.replaceWith(d)}}},true);
+document.querySelectorAll('[id$="Meta"],#setupMsg,#lifetime,#judgedPromptMeta,#judgedUxMeta').forEach(el=>{el.setAttribute("role","status");el.setAttribute("aria-live","polite")});
+[["tribId","tribBtn"],["seqId","seqBtn"],["mangaId","mangaLoad"],["mangaAsk","mangaAskBtn"],["nftId","nftBtn"],["rpcInput","rpcSave"],["judgedInspId","judgedInspBtn"],["dareCheckId","dareCheckBtn"]].forEach(([i,b])=>{const inp=$(i),btn=$(b);if(inp&&btn)inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();btn.click()}})});
 // Lazy-load the heavy Lab network work only when the supporting lab is
 // near the viewport. This prevents NFT/Manga/sequel/board scans from
 // competing with the game hero and self-rate-limiting poidh/RPCs.
