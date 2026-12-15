@@ -113,3 +113,20 @@ test("enhance bundle carries roster, court ask, verdict card",()=>{
  const e=readFileSync(new URL("../enhance.js",import.meta.url),"utf8");
  assert.match(e,/renderMangaRoster/);assert.match(e,/mangaAskBtn/);assert.match(e,/MANGA COURT VERDICT/);
 });
+
+const judgedSrc = readFileSync(new URL("../judged.js", import.meta.url), "utf8");
+const judgedApi = new Function("cleanText", `${["judgedCompleteness","judgedAtlasStats","judgedBenchmarkSummary"].map(n=>extract(n,judgedSrc)).join("\n")}\nreturn {judgedCompleteness,judgedAtlasStats,judgedBenchmarkSummary};`)(x=>String(x??"").replace(/https?:\/\/\S+/g,"").trim());
+test("judged completeness counts present evidence fields",()=>{
+ const r=judgedApi.judgedCompleteness({title:"x",description:"a sufficiently long description",priceUsd:2,claims:[{uri:"ipfs://x",description:"a sufficiently long claim description"}],issuerAddress:"0x1",onChainId:1,winningClaim:{claimId:2},acceptingClaims:false});
+ assert.equal(r.percent,100);
+});
+test("judged atlas and benchmark summaries are exact",()=>{
+ assert.deepEqual(judgedApi.judgedAtlasStats([{_chain:"base",claims:[1,2],acceptingClaims:true,priceUsd:1.25},{_chain:"arbitrum",claims:[1],winningClaim:{},priceUsd:2}]),{count:2,byChain:{base:1,arbitrum:1},claims:3,open:1,paid:1,prizeUsd:3.25,avgClaims:1.5});
+ assert.deepEqual(judgedApi.judgedBenchmarkSummary([{status:"done",agree:true,ms:100},{status:"done",agree:false,ms:300},{status:"failed"}]),{done:2,agree:1,accuracy:50,avgMs:200});
+ assert.match(judgedSrc,/function judgedExtractUrls/);
+});
+test("judged bundle is wired into page and service worker",()=>{
+ assert.match(readFileSync(new URL("../index.html",import.meta.url),"utf8"),/judged\.js/);
+ assert.match(readFileSync(new URL("../sw.js",import.meta.url),"utf8"),/judged\.js/);
+ assert.match(judgedSrc,/Live proof center/);assert.match(judgedSrc,/Model vs issuer benchmark/);
+});

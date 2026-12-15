@@ -226,3 +226,4 @@ scratch in this codebase (no rival text/code/images copied):
 ## Top-rival parity round
 
 Manga roster/story/requirement map/ask-the-judge/verdict PNG/print/deep link; tribunal all-claims completeness gate and Ethereum support; multi-chain Forge with replay seed; dare board claim count, age, filters, native share/PNG; NFT custom lens and animation/video media; Séance total minted and specific exchange lookup; verified RPC chain IDs and safer custom RPC.
+Judged-criteria arena: live proof center with exportable evidence, measured ChatEVM-vs-issuer benchmark, cross-chain poidh atlas, live #1601 rival arena with saved prediction and model bracket, any-bounty inspector, prompt studio with multi-seed variance, countdown/field snapshot, local awards, and UX controls (large text, contrast, calm, focus, sound, keyboard shortcuts). Each feature maps to creativity, execution, UX, ChatEVM+poidh combination, or the permissionless/maintenance-free bonus.
