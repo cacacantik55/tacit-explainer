@@ -222,3 +222,7 @@ scratch in this codebase (no rival text/code/images copied):
   dare board scans full contract history, Manga Court does not count
   unverifiable evidence against a defendant, and the service worker never
   serves HTML for a failed script.
+
+## Top-rival parity round
+
+Manga roster/story/requirement map/ask-the-judge/verdict PNG/print/deep link; tribunal all-claims completeness gate and Ethereum support; multi-chain Forge with replay seed; dare board claim count, age, filters, native share/PNG; NFT custom lens and animation/video media; Séance total minted and specific exchange lookup; verified RPC chain IDs and safer custom RPC.
