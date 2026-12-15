@@ -147,7 +147,8 @@ async function probeImage(url,ms=4500){
    const ct=r.headers.get("content-type")||"";
    if(r.body)r.body.cancel().catch(()=>{});
    if(r.ok&&(ct.startsWith("image/")||ct.includes("octet-stream")))return url;
-   if(r.status>=400)return null;
+   // 403/404/non-image on fetch is not proof the photo is dead:
+   // hotlink protection often blocks fetch but serves <img>. Fall through.
   }finally{clearTimeout(t)}
  }catch(e){if(e.name==="AbortError")return null}
  // CORS-blocked or odd host: fall back to a real Image load.
@@ -167,17 +168,21 @@ async function resolveImage(c){
  let img=null;
  if(/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(uri))img=uri;
  else{
-  try{
-   const r=await fetchTimeout(uri,{},6000); if(!r.ok)return null;
-   const ct=r.headers.get("content-type")||"";
-   if(ct.startsWith("image/"))img=uri;
-   else{
+  // Metadata often lives on one IPFS gateway (mypinata) that can be slow
+  // or down on mobile; try every gateway before giving up on the photo.
+  for(const cand of imageCandidates(uri)){
+   try{
+    const r=await fetchTimeout(cand,{},8000); if(!r.ok)continue;
+    const ct=r.headers.get("content-type")||"";
+    if(ct.startsWith("image/")){img=cand;break}
     const m=await r.json();
     img=ipfsToHttp(m.image||m.image_url||null);
     if(!img){const anim=ipfsToHttp(m.animation_url||null);
      img=anim&&/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(anim)?anim:null;}
-   }
-  }catch(e){return null}
+    if(img)break;
+   }catch(e){}
+  }
+  if(!img)return null;
  }
  if(!img)return null;
  // Some claim photos live on dead hosts (404/503/dead tunnels, verified
@@ -196,7 +201,7 @@ async function resolveImage(c){
 // the seeded order stable so challenge links replay the same match.
 async function selectCards(d,winner,others,n){
  const need=n-1,ok=[],rest=[];let i=0;
- const cap=Math.min(others.length,Math.max(n*2,10));
+ const cap=others.length;
  while(ok.length<need&&i<cap){
   const batch=others.slice(i,Math.min(cap,i+Math.max(need-ok.length+3,4)));
   i+=batch.length;
@@ -208,9 +213,7 @@ async function selectCards(d,winner,others,n){
 async function loadBounty(chain,id){
  const key=chain+"/"+id; if(_bountyCache.has(key))return _bountyCache.get(key);
  const p=(async()=>{
- const r=await fetchTimeout(`https://poidh.xyz/${chain}/bounty/${id}/data`,{},12000);
- if(!r.ok)throw new Error("poidh returned "+r.status);
- const d=await r.json();
+ const d=await fetchBountyData(chain,id,{retries:5,timeout:15000,throwOnError:true,allowStale:true});
  if(!d.winningClaim)throw new Error("That bounty has no winner yet — pick a finished one.");
  if(!Array.isArray(d.claims)||d.claims.length<2)throw new Error("That bounty has too few claims for a game.");
  return d;
@@ -287,10 +290,28 @@ async function nextRound(){
  $("next").hidden=true;$("share").hidden=true;$("copylink").hidden=true;$("challenge").hidden=true;$("forge").hidden=true;$("critic").hidden=true;$("reveal").innerHTML="";
  const cb=$("challengeBanner");if(game.target!==null){cb.hidden=false;cb.textContent=`⚔️ Challenge match: beat ${game.target}/${game.total} correct (ChatEVM scored ${game.targetBot??"?"}/${game.total} in this exact match). Same bounties, same cards, same duels.`}else cb.hidden=true;
  if(game.idx>=game.total||game.idx>=game.list.length){return finish()}
- const[chain,id]=game.list[game.idx];
+ let[chain,id]=game.list[game.idx];
  $("roundMeta").textContent=`Round ${game.idx+1} of ${game.total} · ${game.label} · streak 🔥 ${game.streak}`;
  $("bTitle").textContent="Loading bounty…";$("cards").innerHTML="";$("bMeta").textContent="";$("prompt").textContent="";
- let d; try{d=await loadBounty(chain,id)}catch(e){if(token!==roundToken)return;$("bTitle").textContent="⚠️ "+e.message;$("prompt").textContent="That bounty could not be loaded. Skip to the next round.";$("next").hidden=false;$("next").textContent="Skip →";game.idx++;saveMatch();return}
+ let d=null,swaps=0;
+ while(!d){
+  try{d=await loadBounty(chain,id)}
+  catch(e){
+   if(token!==roundToken)return;
+   // The match list holds the whole pool; spares are entries beyond the
+   // rounds being played (or pool entries not in a custom list).
+   let spareIdx=game.list.findIndex((x,j)=>j>=game.total&&j!==game.idx);
+   let spare=spareIdx>=0?game.list[spareIdx]:null;
+   if(!spare){const used=new Set(game.list.map(x=>x[0]+"/"+x[1]));spare=POOL.find(x=>!used.has(x[0]+"/"+x[1]))||null}
+   if(!spare||swaps>=6){$("bTitle").textContent="⚠️ "+e.message;$("prompt").textContent="That bounty could not be loaded. Skip to the next round.";$("next").hidden=false;$("next").textContent="Skip →";game.idx++;saveMatch();return}
+   swaps++;
+   if(spareIdx>=0){game.list[spareIdx]=game.list[game.idx];game.list[game.idx]=spare}
+   else game.list[game.idx]=spare;
+   [chain,id]=spare;
+   $("bTitle").textContent="Loading bounty… (swapped in a fresh one after a fetch failure)";
+   saveMatch();
+  }
+ }
  if(token!==roundToken)return;
  game.current={chain,id,d};
  const winner=d.claims.find(c=>c.claimId===d.winningClaim.claimId)||d.winningClaim;
@@ -301,10 +322,17 @@ async function nextRound(){
  const picked=await selectCards(d,winner,others,n);
  if(token!==roundToken)return;
  const cards=shuffle([winner,...picked],rng);
+ // Preload the full photos (probe only checked 1KB) so cards do not deal
+ // as black boxes while multi-MB images crawl in on mobile.
+ await Promise.race([
+  Promise.all(cards.map(async c=>{const u=await resolveImage(c).catch(()=>null);if(!u)return;
+   await new Promise(res=>{const im=new Image();im.referrerPolicy="no-referrer";im.onload=im.onerror=()=>res();im.src=u;if(im.decode)im.decode().then(res,res)})})),
+  new Promise(r=>setTimeout(r,7000))]);
+ if(token!==roundToken)return;
  game.cards=cards;game.winner=winner;game.picked=null;game.duels=[];
  $("bTitle").textContent=d.title;
  const prizeEth=Number(d.amount)/1e18;
- $("bMeta").textContent=`${chain} bounty #${id} · ${d.claims.length} claims · prize ${Number.isFinite(prizeEth)?prizeEth.toFixed(prizeEth<0.001?6:4)+" ETH":"—"}${Number(d.priceUsd)>0?" (~$"+Number(d.priceUsd).toFixed(2)+")":""} · winner hidden until you pick`;
+ $("bMeta").textContent=`${d._staleAt?"⚠️ poidh fetch failed, last good copy · ":""}${chain} bounty #${id} · ${d.claims.length} claims · prize ${Number.isFinite(prizeEth)?prizeEth.toFixed(prizeEth<0.001?6:4)+" ETH":"—"}${Number(d.priceUsd)>0?" (~$"+Number(d.priceUsd).toFixed(2)+")":""} · winner hidden until you pick`;
  $("prompt").textContent="👉 Which claim did the issuer actually pay?";saveMatch();
  $("cards").innerHTML=cards.map((c,i)=>`<button class="claim" data-i="${i}">
    <div class="ph" id="ph${i}">⏳ loading photo…</div>
@@ -313,10 +341,11 @@ async function nextRound(){
  cards.forEach(async(c,i)=>{
    const img=await resolveImage(c);if(token!==roundToken)return;
    const ph=$("ph"+i);if(!ph||!ph.isConnected)return;
-   if(img){const im=document.createElement("img");im.decoding="async";im.referrerPolicy="no-referrer";im.alt=displayTitle(c);
+   if(img){const im=document.createElement("img");im.decoding="async";im.loading="eager";im.referrerPolicy="no-referrer";im.alt=displayTitle(c);
+    const cands=imageCandidates(img);let ci=0;
     im.onload=()=>{if(ph.isConnected)ph.replaceWith(im)};
-    im.onerror=()=>{ph.textContent="🖼️ photo unavailable"};
-    im.src=img}
+    im.onerror=()=>{ci++;if(ci<cands.length)im.src=cands[ci];else if(ph.isConnected)ph.textContent="🖼️ photo unavailable"};
+    im.src=cands[0]}
    else ph.textContent="🖼️ photo unavailable";
  });
 }
