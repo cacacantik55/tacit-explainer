@@ -102,3 +102,14 @@ test("distillPrompt keeps at most four short words", () => {
   assert.equal(appApi.distillPrompt("Who wins this very long bounty today?"), "who wins this very");
   assert.equal(appApi.distillPrompt("a I an extraordinarylongword"), "an extraordin");
 });
+
+test("chain registry fixes mainnet contracts and offsets",()=>{
+ const app=readFileSync(new URL("../app.js",import.meta.url),"utf8");
+ assert.match(app,/mainnet:\{[^}]*core:"0xE731/);
+ assert.match(app,/arbitrum:\{[^}]*offset:180/);
+ assert.match(app,/base:\{[^}]*offset:986/);
+});
+test("enhance bundle carries roster, court ask, verdict card",()=>{
+ const e=readFileSync(new URL("../enhance.js",import.meta.url),"utf8");
+ assert.match(e,/renderMangaRoster/);assert.match(e,/mangaAskBtn/);assert.match(e,/MANGA COURT VERDICT/);
+});

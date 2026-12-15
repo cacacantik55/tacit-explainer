@@ -136,6 +136,7 @@ summary{min-height:44px;display:flex;align-items:center}
 @media(max-width:640px){.home-fab{right:10px;bottom:10px;padding:11px 15px}}
 .creditbar a{min-height:44px;display:inline-flex;align-items:center}
 @media(prefers-reduced-motion:reduce){#snow{display:none}}
+.roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.roster button{text-align:left;border-radius:16px;background:rgba(255,248,231,.06);color:var(--ink);border:1px solid var(--line);padding:12px}.roster button[aria-pressed="true"]{outline:2px solid var(--acc)}.storybar{display:flex;gap:6px;margin:12px 0}.storybar i{height:6px;flex:1;border-radius:99px;background:rgba(255,255,255,.16)}.storybar i.on{background:var(--acc)}@media print{body{background:#fff;color:#111}.home-fab,header,.support,button,input,select,textarea{display:none!important}.panel,.lab{border:0;background:#fff;color:#111}.meta{color:#333}}
 </style></head><body><a class="skip" href="#main">Skip to game</a><button id="homeFab" class="home-fab" type="button" aria-label="Back to home">⌂ Back home</button><canvas id="snow" aria-hidden="true"></canvas><div class="wrap"><main id="main">
 <section class="hero">
 <header><div class="logo">🏆 Guess the <span>Winner</span></div><div class="badge" id="fieldBadge">Built for poidh bounty #1601 · ChatEVM × poidh</div></header>
@@ -201,7 +202,7 @@ summary{min-height:44px;display:flex;align-items:center}
 <div class="labgrid">
 <section class="lab"><h3>⚖️ Tribunal Lab</h3>
 <p class="meta">Point it at any poidh bounty. The claim list is cross-checked against the PoidhV3 contract (<code>bountyClaims</code> walk), each claim is compressed to a short prompt, and ChatEVM answers every one via <code>replay()</code>-style deterministic calls pinned to one shared L1 block. Ranking rule, printed and deliberately arbitrary: score = first 32 bits of <code>sha256(reply)</code> mod 10,000. If the issuer already paid someone, the human winner is outlined.</p>
-<div class="row"><select id="tribChain" aria-label="Tribunal chain"><option>base</option><option>arbitrum</option></select>
+<div class="row"><select id="tribChain" aria-label="Tribunal chain"><option>base</option><option>arbitrum</option><option value="mainnet">ethereum mainnet</option></select><button class="ghost" id="tribCancel" hidden>Cancel</button>
 <input id="tribId" value="1601" aria-label="Tribunal bounty id or poidh URL" placeholder="bounty id or poidh URL" style="flex:1;min-width:170px">
 <button class="ghost" id="tribBtn">Run tribunal</button></div><div class="row" style="margin-top:8px"><span class="meta">Presets:</span><button class="ghost preset" data-preset="1601">#1601</button><button class="ghost preset" data-preset="1592">#1592</button><button class="ghost preset" data-preset="1588">#1588</button><button class="ghost preset" data-preset="1585">#1585</button><button class="ghost preset" data-preset="1586">#1586</button><button class="ghost preset" data-preset="1583">#1583</button><button class="ghost preset" data-preset="1578">#1578</button><button class="ghost preset" data-preset="1577">#1577</button></div>
 <p class="meta" id="tribMeta"></p><div id="tribOut"></div></section>
@@ -210,11 +211,11 @@ summary{min-height:44px;display:flex;align-items:center}
 <p class="meta">Ask the 200k brain for a theme, edit the draft, inspect the exact transaction, dry-run it against PoidhV3 on Base, then send it from your own wallet only if you choose. The on-chain minimum is read live.</p>
 <div class="row"><input id="forgeLabPrompt" aria-label="Forge theme prompt" placeholder="theme prompt, e.g. dragon photo" style="flex:1;min-width:170px">
 <button class="ghost" id="forgeLabAsk">Ask ChatEVM</button></div>
-<p class="meta" id="forgeLabReply"></p>
+<p class="meta" id="forgeLabReply"></p><div class="row"><input id="forgeSeed" aria-label="Forge replay seed" placeholder="optional replay seed 0x…" style="flex:1;min-width:190px"><button class="ghost" id="forgeReplay">Replay seed</button><button class="ghost" id="forgeUseSeed" hidden>Use returned seed</button></div>
 <textarea id="forgeLabTitle" rows="2" aria-label="Forge bounty title" placeholder="Bounty title"></textarea>
 <textarea id="forgeLabDesc" rows="4" aria-label="Forge bounty description" placeholder="Bounty description" style="margin-top:8px"></textarea>
 <div class="row" style="margin-top:10px"><label class="meta">Prize ETH <input id="forgeLabAmt" value="0.001" size="8" inputmode="decimal"></label>
-<label class="meta">Who can add to it <select id="forgeLabKind"><option value="open">open — anyone can add, chip-ins vote</option><option value="solo">solo — only you fund, you pick</option></select></label>
+<label class="meta">Chain <select id="forgeLabChain"><option value="base">Base</option><option value="arbitrum">Arbitrum</option><option value="mainnet">Ethereum</option></select></label><label class="meta">Who can add to it <select id="forgeLabKind"><option value="open">open — anyone can add, chip-ins vote</option><option value="solo">solo — only you fund, you pick</option></select></label>
 <button class="ghost" id="forgeLabDry">Dry-run exact tx</button>
 <button class="ghost" id="forgeLabCast">Copy cast send</button>
 <button class="ghost" id="forgeLabSend">Post with my wallet</button>
@@ -250,7 +251,7 @@ summary{min-height:44px;display:flex;align-items:center}
 <p class="meta" style="margin-top:14px"><b>Sequels to real poidh bounties</b> — finished bounties read from the contract; pick one and ChatEVM writes the dare that comes next from its winning claim.</p>
 <div id="seqCards" aria-busy="true"><p class="meta">Sequel cards load when the Lab scrolls into view…</p></div>
 <p class="meta" style="margin-top:14px"><b>Dares live on poidh</b> — every dare bounty read straight from the PoidhV3 contract on Base, each checked against ChatEVM replay before it shows as genuine.</p>
-<div class="row"><button class="ghost" id="dareBoardBtn">Refresh dare board</button></div>
+<div class="row"><button class="ghost" id="dareBoardBtn">Refresh dare board</button><label class="meta">Show <select id="dareBoardFilter"><option value="all">all dares</option><option value="open">open first</option><option value="genuine">genuine only</option></select></label></div>
 <p class="meta" id="dareBoardMeta"></p><div id="dareBoardOut"></div>
 <p class="meta" style="margin-top:14px"><b>Check any dare</b> — paste a Base poidh bounty link or number; if it carries a dare tag, ChatEVM rewrites the line from the same prompt and seed and the two are compared exactly. A forged line is flagged.</p>
 <div class="row"><input id="dareCheckId" aria-label="Base bounty id or URL to verify" placeholder="check Base bounty id / URL" style="flex:1;min-width:150px"><button class="ghost" id="dareCheckBtn">Verify authorship</button></div>
@@ -260,16 +261,16 @@ summary{min-height:44px;display:flex;align-items:center}
 <p class="meta">Put any claim on trial as a four-panel comic: defendant card with submitter handle, briefcase unseal, retro TV preview of the live app/proof, evidence checklist meter, ChatEVM testimony with RE-ASK L1 + copyable cast call, gavel ruling, share to X/Farcaster. Human voters still decide the real winner.</p>
 <div class="row"><select id="mangaChain" aria-label="Manga Court chain"><option>base</option><option>arbitrum</option><option value="mainnet">ethereum mainnet</option></select><input id="mangaId" value="1601" aria-label="Manga Court bounty id" placeholder="bounty id" style="flex:1;min-width:120px"><button class="ghost" id="mangaLoad">Load defendants</button></div>
 <div class="row" style="margin-top:8px"><select id="mangaClaim" aria-label="Manga Court defendant claim" style="flex:1;min-width:190px"><option value="">Load defendants first…</option></select><button class="ghost" id="mangaTry">💼 Unseal + cross-examine</button></div>
-<p class="meta" id="mangaMeta"></p><div id="mangaOut"></div></section>
+<div class="row" style="margin-top:8px"><span class="meta">Presets:</span><button class="ghost mangaPreset" data-preset="1601">#1601</button><button class="ghost mangaPreset" data-preset="1592">#1592</button><button class="ghost mangaPreset" data-preset="1588">#1588</button><button class="ghost mangaPreset" data-preset="1585">#1585</button><button class="ghost mangaPreset" data-preset="1586">#1586</button></div><div id="mangaRoster" class="roster" aria-live="polite"></div><div class="row" style="margin-top:10px"><input id="mangaAsk" aria-label="Ask the court" placeholder="ask the court, e.g. what is missing" style="flex:1;min-width:190px"><button class="ghost" id="mangaAskBtn">Ask judge on L1</button><button class="ghost" id="mangaCardBtn">Verdict PNG</button><button class="ghost" id="mangaPrintBtn">Print comic</button></div><div id="mangaTranscript" aria-live="polite"></div><p class="meta" id="mangaMeta"></p><div id="mangaOut"></div></section>
 
 <section class="lab"><h3>🎨 NFT Critic Lab</h3>
 <p class="meta">Pick a claim by title — no guessing IDs. Three different numbers exist: <b>bounty #1601</b> (the contest), <b>website claim #10674</b> (shown on poidh.xyz), and <b>on-chain token #5358</b> (the NFT this critic reads). The finder below walks the PoidhV3 contract and fills the token ID for you. Claim text comes from <code>claims(tokenId)</code>, media from <code>tokenURI(tokenId)</code>, ChatEVM critiques through three lenses.</p>
-<div class="row"><select id="nftChain" aria-label="NFT Critic chain"><option>base</option><option>arbitrum</option></select>
+<div class="row"><select id="nftChain" aria-label="NFT Critic chain"><option>base</option><option>arbitrum</option><option value="mainnet">ethereum mainnet</option></select>
 <label class="meta">Bounty # <input id="nftBountyId" type="number" value="1601" style="width:90px"></label>
 <button class="ghost" id="nftFind">Find its claims</button></div>
 <div class="row" style="margin-top:8px"><select id="nftPick" aria-label="Claim token picker" style="flex:1;min-width:190px"><option value="">Lab loads when you scroll here…</option></select></div>
 <div class="row" style="margin-top:8px"><label class="meta">On-chain token ID <input id="nftId" type="number" placeholder="e.g. 5358" style="width:130px"></label>
-<button class="ghost" id="nftBtn">Critique this claim</button></div>
+<button class="ghost" id="nftBtn">Critique this claim</button></div><div class="row" style="margin-top:8px"><input id="nftPrompt" aria-label="Custom critic prompt" placeholder="optional custom lens prompt" style="flex:1;min-width:190px"><input id="nftSeed" aria-label="Custom critic seed" placeholder="optional seed 0x…" style="flex:1;min-width:150px"></div>
 <p class="meta" id="nftMeta"></p><div id="nftOut"></div></section>
 
 <section class="lab"><h3>🔤 BPE Inspector + model card</h3>
@@ -294,4 +295,4 @@ summary{min-height:44px;display:flex;align-items:center}
 </section>
 </main><footer><b>Credits and source:</b> <a href="https://chatevm.abxfs.app" target="_blank" rel="noopener">ChatEVM by RyleyOh</a> — a chat model inside the EVM · <a href="https://poidh.xyz" target="_blank" rel="noopener">poidh</a> — pics or it didn't happen · <a href="https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner" target="_blank" rel="noopener">open-source code on GitHub</a> · <a href="/og.png?v=1601-audit" target="_blank" rel="noopener">custom OG image for bounty #1601</a> · Built for <a href="https://poidh.xyz/base/bounty/1601" target="_blank" rel="noopener">poidh bounty #1601</a>. Fully client-side and permissionless: no backend or API keys, and no wallet or fees to play. Optional Forge posting uses your own wallet and prize. Installable as a PWA; the app shell is cached for repeat visits while live bounty and L1 data always come from the network. It depends on public Ethereum RPCs, poidh public data and static hosting staying available.</footer>
 </div>
-<script src="/app.js"></script><script src="/lab.js"></script></body></html>
+<script src="/app.js"></script><script src="/lab.js"></script><script src="/enhance.js"></script></body></html>

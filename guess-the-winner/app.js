@@ -4,6 +4,8 @@ const MINTER="0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34";
 const RPCS=["https://ethereum.publicnode.com","https://eth.drpc.org","https://ethereum-rpc.publicnode.com","https://rpc.mevblocker.io","https://eth-pokt.nodies.app"];
 try{const customRpc=sessionStorage.getItem("gtw-rpc");if(customRpc&&/^https:\/\//.test(customRpc))RPCS.unshift(customRpc)}catch(e){}
 const POIDHV3="0x5555Fa783936C260f77385b4E153B9725feF1719";
+const POIDH_CHAINS={base:{id:8453,hex:"0x2105",name:"Base",core:POIDHV3,nft:"0x27e117cc9a8da363442e7bd0618939e3eeeacf6a",offset:986,explorer:"https://basescan.org",rpc:"https://base.publicnode.com"},arbitrum:{id:42161,hex:"0xa4b1",name:"Arbitrum",core:POIDHV3,nft:"0x27e117cc9a8da363442e7bd0618939e3eeeacf6a",offset:180,explorer:"https://arbiscan.io",rpc:"https://arbitrum.publicnode.com"},mainnet:{id:1,hex:"0x1",name:"Ethereum",core:"0xE731dFadBFf20542E10D09D26Fc71445C70d4232",nft:"0x9c5f45d5e1382e4058d334d93c6c01442012a4d9",offset:0,explorer:"https://etherscan.io",rpc:"https://ethereum.publicnode.com"}};
+const chainInfo=c=>POIDH_CHAINS[c==="ethereum"?"mainnet":c]||POIDH_CHAINS.base;
 const CHAIN_RPCS={base:["https://base.publicnode.com","https://base.drpc.org","https://mainnet.base.org"],arbitrum:["https://arbitrum.publicnode.com","https://arbitrum.drpc.org","https://arb1.arbitrum.io/rpc"],mainnet:["https://ethereum.publicnode.com","https://eth.drpc.org","https://rpc.mevblocker.io"]};
 const POOL=[["base",1565],["base",1568],["base",1576],["base",1552],["base",1542],["base",1573],["arbitrum",290],["arbitrum",243],["arbitrum",341],["arbitrum",245],["arbitrum",236],["arbitrum",221],["arbitrum",198],["arbitrum",199]];
 const $=id=>document.getElementById(id);
@@ -62,7 +64,7 @@ async function verifyWinnerOnChain(chain,d){
  const rpcs=CHAIN_RPCS[chain]; if(!rpcs||d.onChainId==null)return null;
  const data="0xdc2f8744"+Number(d.onChainId).toString(16).padStart(64,"0"); // bounties(uint256)
  for(const url of rpcs){try{
-  const r=await fetchTimeout(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:POIDHV3,data},"latest"]})},15000);
+  const r=await fetchTimeout(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to:chainInfo(chain).core,data},"latest"]})},15000);
   const j=await r.json(); if(!j.result)continue;
   const words=j.result.slice(2).match(/.{64}/g); if(!words||words.length<6)continue;
   const issuer="0x"+words[1].slice(24), claimer="0x"+words[5].slice(24);
@@ -510,7 +512,7 @@ async function pick(i){
  <p class="meta" id="onchainVerify">⛓️ Verifying the winner directly in the PoidhV3 contract…</p>`);
  verifyWinnerOnChain(chain,d).then(v=>{if(token!==roundToken)return;const el=$("onchainVerify");if(!el)return;
   el.innerHTML=v?(v.match
-   ?`⛓️ Winner verified <b>on-chain</b>: PoidhV3 <code>${POIDHV3}</code> bounties(${escapeHtml(d.onChainId)}).claimer = <code>${escapeHtml(v.claimer)}</code> ✅ matches the paid winner (read live via ${escapeHtml(v.rpc)}, not just poidh /data)`
+   ?`⛓️ Winner verified <b>on-chain</b>: PoidhV3 <code>${chainInfo(chain).core}</code> bounties(${escapeHtml(d.onChainId)}).claimer = <code>${escapeHtml(v.claimer)}</code> ✅ matches the paid winner (read live via ${escapeHtml(v.rpc)}, not just poidh /data)`
    :`⚠️ On-chain check <b>mismatch</b>: PoidhV3 bounties(${escapeHtml(d.onChainId)}).claimer = <code>${escapeHtml(v.claimer)}</code> does not match the winner poidh data shows. Treat the reveal as unverified.`)
   :`⛓️ On-chain check unavailable right now — winner shown from poidh public data, not verified.`});
  $("next").hidden=false;$("next").textContent=game.idx>=game.total?"See final score →":"Next round →";

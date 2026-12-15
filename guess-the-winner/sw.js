@@ -1,5 +1,5 @@
-const CACHE="guess-the-winner-v11";
-const SHELL=["/","/og.png","/icon-192.png","/icon-512.png","/manifest.webmanifest","/app.js","/lab.js"];
+const CACHE="guess-the-winner-v12";
+const SHELL=["/","/og.png","/icon-192.png","/icon-512.png","/manifest.webmanifest","/app.js","/lab.js","/enhance.js"];
 self.addEventListener("install",e=>{
   e.waitUntil(caches.open(CACHE).then(async c=>{
     // Cache each shell file independently: one missing asset must not

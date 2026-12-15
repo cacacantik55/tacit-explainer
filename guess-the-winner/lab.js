@@ -1,8 +1,10 @@
 // --- The Lab: tribunal / forge / NFT critic / BPE inspector (original code) ---
 const POIDH_NFT="0x27e117cc9a8da363442e7bd0618939e3eeeacf6a";
+const chainCore=c=>chainInfo(c).core,chainNft=c=>chainInfo(c).nft,verifiedRpcs=new Set();
+async function verifyRpcChain(url,chain){const k=chain+"|"+url;if(verifiedRpcs.has(k))return;const id=await rpcRaw(url,"eth_chainId",[]);if(parseInt(id,16)!==chainInfo(chain).id)throw new Error("RPC is on the wrong chain");verifiedRpcs.add(k)}
 async function chainRpc(chain,method,params){
  let last;
- for(const url of CHAIN_RPCS[chain]||CHAIN_RPCS.base){try{return{result:await rpcRaw(url,method,params),rpc:url}}catch(e){if(e.revert)throw e;last=e}}
+ for(const url of CHAIN_RPCS[chain]||CHAIN_RPCS.base){try{await verifyRpcChain(url,chain);return{result:await rpcRaw(url,method,params),rpc:url}}catch(e){if(e.revert)throw e;last=e}}
  throw last||new Error(chain+" RPCs refused");
 }
 function abiWord(n){return BigInt(n).toString(16).padStart(64,"0")}
@@ -23,7 +25,7 @@ $("tribBtn").onclick=async()=>{
  const raw=$("tribId").value.trim();
  const m=raw.match(/(base|arbitrum|mainnet|ethereum)\/bounty\/(\d+)/i);
  const chain=normalizePoidhChain(m?m[1].toLowerCase():$("tribChain").value), id=m?+m[2]:strictId(raw);
- if(m&&["base","arbitrum"].includes(chain))$("tribChain").value=chain;
+ if(m)$("tribChain").value=chain;
  if(!Number.isInteger(id)||id<=0){meta.textContent="Enter a bounty id or paste a poidh bounty URL.";return}
  btn.disabled=true;document.querySelectorAll(".preset").forEach(b=>b.disabled=true);
  out.innerHTML="";meta.textContent="Loading bounty claims from poidh (retrying automatically if the network hiccups)…";
@@ -36,10 +38,10 @@ $("tribBtn").onclick=async()=>{
    // Parallel batches: the old one-by-one walk could stall the tribunal
    // for a minute when an RPC was slow. First revert ends the walk.
    onchainCount=0;
-   const cap=Math.min(60,d.claims.length+5);let done=false,walkIncomplete=false;
+   const cap=d.claims.length+2;let done=false,walkIncomplete=false;
    for(let i=0;i<cap&&!done;i+=6){
     const idx=Array.from({length:Math.min(6,cap-i)},(_,j)=>i+j);
-    const settled=await Promise.allSettled(idx.map(j=>chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0x34414835"+abiWord(d.onChainId)+abiWord(j)},"latest"])));
+    const settled=await Promise.allSettled(idx.map(j=>chainRpc(chain,"eth_call",[{to:chainCore(chain),data:"0x34414835"+abiWord(d.onChainId)+abiWord(j)},"latest"])));
     for(const x of settled){
      if(x.status==="fulfilled")onchainCount++;
      else if(x.reason&&x.reason.revert){done=true;break}
@@ -48,24 +50,20 @@ $("tribBtn").onclick=async()=>{
    }
    if(walkIncomplete)onchainCount="≥"+onchainCount+" (walk interrupted by RPC error)";
   }
-  let claims=d.claims.slice(0,18);
-  if(d.winningClaim&&!claims.some(c=>c.claimId===d.winningClaim.claimId)){
-   const w=d.claims.find(c=>c.claimId===d.winningClaim.claimId);
-   if(w)claims=[...claims.slice(0,17),w];
-  }
-  meta.textContent=`${d._staleAt?"⚠️ poidh fetch failed, showing last good copy from "+new Date(d._staleAt).toLocaleTimeString()+" · ":""}${d.claims.length} claims loaded${d.claims.length>claims.length?" (first 18 judged)":""} · contract bountyClaims walk found ${onchainCount===null?"not checked on this chain":(typeof onchainCount==="number"&&onchainCount>=Math.min(60,d.claims.length+5)?"≥":"")+onchainCount} · pinning one L1 block…`;
+  let claims=d.claims.slice();
+  meta.textContent=`${d._staleAt?"⚠️ poidh fetch failed, showing last good copy from "+new Date(d._staleAt).toLocaleTimeString()+" · ":""}${d.claims.length} claims loaded (all judged, bounded concurrency) · contract bountyClaims walk found ${onchainCount===null?"not checked on this chain":(typeof onchainCount==="number"&&onchainCount>=d.claims.length+2?"≥":"")+onchainCount} · pinning one L1 block…`;
   const pinned=await fetchBlockInfo();
   const judged=[];let failed=0;
   for(let i=0;i<claims.length;i+=6){
    const settled=await Promise.allSettled(claims.slice(i,i+6).map(async c=>{
-    let word=duelWord(c,new Set());
+    let word=distillPrompt((c.title||"")+" "+(c.description||""))||duelWord(c,new Set());
     const seed=await sha256hex(`guess-the-winner-tribunal:${chain}:${d.onChainId??id}:${c.claimId}`);
-    let v=null,prompt=word+" win";
+    let v=null,prompt=word;
     for(let a=0;a<8&&!v;a++){
      try{v=await chatCall(seed,prompt,pinned)}
      catch(e){
       if(!e.revert||word.length<=3)throw e;
-      word=word.slice(0,-2);prompt=word+" win";
+      word=word.split(/\s+/).slice(0,-1).join(" ")||word.slice(0,-2);prompt=word;
      }
     }
     const score=parseInt((await sha256hex(v.reply)).slice(0,8),16)%10000;
@@ -77,10 +75,10 @@ $("tribBtn").onclick=async()=>{
   if(!judged.length)throw new Error("Claims loaded, but every ChatEVM tribunal call failed. Try again in a moment.");
   judged.sort((a,b)=>b.score-a.score||a.c.claimId-b.c.claimId);
   const humanId=d.winningClaim?.claimId;
-  const agree=humanId!=null&&judged[0].c.claimId===humanId;
-  out.innerHTML=`<p class="meta">⚖️ Tribunal verdict for ${escapeHtml(cleanText(d.title).slice(0,70))} — score = sha256(reply) mod 10,000, deliberately arbitrary, printed here so nobody mistakes it for wisdom.${humanId!=null?` Issuer paid claim #${escapeHtml(humanId)}: ChatEVM ${agree?"<b>AGREES</b> ✅":"<b>DISAGREES</b>"} with the human.`:" No human winner yet."}${failed?` ${failed} claim(s) skipped after L1 errors.`:""}</p>`+
+  const complete=!failed&&judged.length===claims.length&&!d._staleAt&&(typeof onchainCount!=="number"||onchainCount===claims.length);const agree=complete&&humanId!=null&&judged[0].c.claimId===humanId;
+  out.innerHTML=`<p class="meta">⚖️ Tribunal ${complete?"verdict":"provisional ranking — incomplete read, no winner declared"} for ${escapeHtml(cleanText(d.title).slice(0,70))} — score = sha256(reply) mod 10,000, deliberately arbitrary, printed here so nobody mistakes it for wisdom.${humanId!=null?` Issuer paid claim #${escapeHtml(humanId)}: ChatEVM ${complete?(agree?"<b>AGREES</b> ✅":"<b>DISAGREES</b>"):"comparison withheld until complete"} with the human.`:" No human winner yet."}${failed?` ${failed} claim(s) skipped after L1 errors.`:""}</p>`+
    judged.map((j,i)=>`<div class="rankrow ${j.c.claimId===humanId?"human":""}"><b>#${i+1}</b><div><b>${escapeHtml(displayTitle(j.c).slice(0,64))}</b>${j.c.claimId===humanId?' <span class="tag i">🏆 ISSUER PAID</span>':""}<div class="meta">asked “${escapeHtml(j.prompt)}” → “${escapeHtml(j.reply)}”</div><div class="bar"><i style="width:${j.score/100}%"></i></div></div><b>${j.score}</b></div>`).join("");
-  meta.textContent=`Done: ${judged.length} claims judged on shared L1 block ${pinned.block}. Same bounty + same claims = same replies, forever.`;
+  meta.textContent=`Done: ${judged.length}/${claims.length} claims judged${complete?" · complete":" · INCOMPLETE"} on shared L1 block ${pinned.block}. Same bounty + same claims = same replies, forever.`;
  }catch(e){meta.textContent="⚠️ "+e.message}
  finally{btn.disabled=false;document.querySelectorAll(".preset").forEach(b=>b.disabled=false)}
 };
@@ -89,7 +87,7 @@ function forgeLabTx(){
  const wei=parseEthWei($("forgeLabAmt").value);
  if(!title||!desc||wei===null||wei<1000000000000000n)return null;
  const kind=$("forgeLabKind").value;
- return{title,desc,wei,kind,data:abiEncodeStringPair(kind==="open"?"0x8c1d93c5":"0xd4ea4227",title,desc)};
+ return{title,desc,wei,kind,chain:document.getElementById("forgeLabChain")?.value||"base",data:abiEncodeStringPair(kind==="open"?"0x8c1d93c5":"0xd4ea4227",title,desc)};
 }
 $("forgeLabAsk").onclick=async()=>{
  const raw=$("forgeLabPrompt").value.trim()||"dragon photo";
@@ -115,16 +113,16 @@ window.addEventListener("eip6963:announceProvider",ev=>{
 try{window.dispatchEvent(new Event("eip6963:requestProvider"))}catch(e){}
 const pickWalletProvider=()=>(discoveredWallets[0]&&discoveredWallets[0].provider)||window.ethereum||null;
 function forgeSignUrl(tx){
- const q=new URLSearchParams({action:"create_bounty",chain:"base",type:tx.kind,title:tx.title,description:tx.desc,amountEth:$("forgeLabAmt").value.trim()});
+ const q=new URLSearchParams({action:"create_bounty",chain:tx.chain,type:tx.kind,title:tx.title,description:tx.desc,amountEth:$("forgeLabAmt").value.trim()});
  return "https://poidh.xyz/tx?"+q.toString();
 }
 async function simulateForgeTx(tx){
  const from="0x000000000000000000000000000000000000dEaD";
- const call={from,to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)};
+ const call={from,to:chainCore(tx.chain),data:tx.data,value:"0x"+tx.wei.toString(16)};
  const override={[from]:{balance:"0x"+(tx.wei+1000000000000000000n).toString(16)}};
- const sim=await baseRpc("eth_call",[call,"latest",override]);
+ const sim=await chainRpc(tx.chain,"eth_call",[call,"latest",override]);
  let gas=null;
- try{const g=await baseRpc("eth_estimateGas",[call,"latest",override]);gas=parseInt(g.result,16)}catch(e){}
+ try{const g=await chainRpc(tx.chain,"eth_estimateGas",[call,"latest",override]);gas=parseInt(g.result,16)}catch(e){}
  return{rpc:sim.rpc,gas};
 }
 let forgeSimTimer=null,forgeSimSeq=0;
@@ -142,45 +140,45 @@ function updateForgePreview(){
  $("forgeAmtHint").textContent="poidh's minimum is 0.001 ETH. Open: anyone can add to the reward and chip-ins vote. Solo: only you fund it, you pick the winner.";
  $("forgePvTitle").textContent=tx.title;
  $("forgePvDesc").textContent=tx.desc;
- $("forgePvTx").textContent=`${tx.kind==="open"?"createOpenBounty":"createSoloBounty"}(title, description) on ${POIDHV3} (Base), value ${$("forgeLabAmt").value.trim()} ETH, ${(tx.data.length-2)/2} bytes of calldata.`;
+ $("forgePvTx").textContent=`${tx.kind==="open"?"createOpenBounty":"createSoloBounty"}(title, description) on ${chainCore(tx.chain)} (${chainInfo(tx.chain).name}), value ${$("forgeLabAmt").value.trim()} ETH, ${(tx.data.length-2)/2} bytes of calldata.`;
  if(sign){sign.href=forgeSignUrl(tx);sign.removeAttribute("aria-disabled")}
  const seq=++forgeSimSeq;
- st.textContent="Checking the transaction against Base…";
+ st.textContent="Checking the transaction against ${chainInfo(tx.chain).name}…";
  clearTimeout(forgeSimTimer);
  forgeSimTimer=setTimeout(async()=>{
   try{
-   const min=await baseRpc("eth_call",[{to:POIDHV3,data:"0xd5670525"},"latest"]);
+   const min=await chainRpc(tx.chain,"eth_call",[{to:chainCore(tx.chain),data:"0xd5670525"},"latest"]);
    const minWei=BigInt(min.result);
    const sim=await simulateForgeTx(tx);
    if(seq!==forgeSimSeq)return;
-   st.innerHTML=`✅ Dry run on Base just now via ${escapeHtml(sim.rpc)}: it goes through${sim.gas?` (about ${Math.round(sim.gas/1000)}k gas, a few cents)`:""} (on-chain minimum ${Number(minWei)/1e18} ETH). Nothing was sent.<br>calldata <code>${tx.data.slice(0,74)}…</code>`;
+   st.innerHTML=`✅ Dry run on ${chainInfo(tx.chain).name} just now via ${escapeHtml(sim.rpc)}: it goes through${sim.gas?` (about ${Math.round(sim.gas/1000)}k gas, a few cents)`:""} (on-chain minimum ${Number(minWei)/1e18} ETH). Nothing was sent.<br>calldata <code>${tx.data.slice(0,74)}…</code>`;
   }catch(e){
    if(seq!==forgeSimSeq)return;
-   st.textContent="⚠️ Dry run on Base failed: "+e.message+" (below the 0.001 ETH minimum this is expected — raise the prize and retry.)";
+   st.textContent="⚠️ Dry run on ${chainInfo(tx.chain).name} failed: "+e.message+" (below the 0.001 ETH minimum this is expected — raise the prize and retry.)";
   }
  },400);
 }
-["forgeLabTitle","forgeLabDesc","forgeLabAmt","forgeLabKind"].forEach(id=>{
+["forgeLabTitle","forgeLabDesc","forgeLabAmt","forgeLabKind","forgeLabChain"].forEach(id=>{
  $(id).addEventListener("input",updateForgePreview);
  $(id).addEventListener("change",updateForgePreview);
 });
 $("forgeLabDry").onclick=updateForgePreview;
 $("forgeLabCast").onclick=async()=>{
  const tx=forgeLabTx();if(!tx){$("forgeLabStatus").textContent="⚠️ Fill the draft first.";return}
- const cmd=`cast send ${POIDHV3} ${tx.data} --value ${$("forgeLabAmt").value.trim()}ether --rpc-url https://base.publicnode.com`;
+ const cmd=`cast send ${chainCore(tx.chain)} ${tx.data} --value ${$("forgeLabAmt").value.trim()}ether --rpc-url ${chainInfo(tx.chain).rpc}`;
  try{await navigator.clipboard.writeText(cmd);$("forgeLabStatus").textContent="✅ cast send copied — it sends only when you run it with your own key."}
  catch(e){prompt("Copy this cast send command:",cmd)}
 };
-async function waitBaseReceipt(hash){
+async function waitBaseReceipt(hash,chain="base"){
  for(let i=0;i<90;i++){
-  try{const r=await baseRpc("eth_getTransactionReceipt",[hash]);if(r.result)return r.result}catch(e){}
+  try{const r=await chainRpc(chain,"eth_getTransactionReceipt",[hash]);if(r.result)return r.result}catch(e){}
   await new Promise(r=>setTimeout(r,2000));
  }
  return null;
 }
-function bountyIdFromReceipt(receipt){
+function bountyIdFromReceipt(receipt,chain="base"){
  for(const l of(receipt&&receipt.logs)||[]){
-  if(l.address&&l.address.toLowerCase()===POIDHV3.toLowerCase()&&l.topics&&l.topics[0]===BOUNTY_CREATED_TOPIC)
+  if(l.address&&l.address.toLowerCase()===chainCore(chain).toLowerCase()&&l.topics&&l.topics[0]===BOUNTY_CREATED_TOPIC)
    return Number(BigInt(l.topics[1]));
  }
  return null;
@@ -198,27 +196,28 @@ async function sendForgeWithWallet(tx,st){
  return sendForgeWithProvider(provider,tx,st);
 }
 async function sendForgeWithProvider(provider,tx,st){
- st.textContent="Asking your wallet to connect… check the preview there: Base, PoidhV3, "+$("forgeLabAmt").value.trim()+" ETH.";
+ const info=chainInfo(tx.chain);st.textContent="Asking your wallet to connect… check the preview there: "+info.name+", PoidhV3, "+$("forgeLabAmt").value.trim()+" ETH.";
  const accounts=await provider.request({method:"eth_requestAccounts"});
  const chainId=await provider.request({method:"eth_chainId"});
- if(chainId!=="0x2105"){
-  st.textContent="Switching your wallet to Base…";
-  try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]})}
+ if(chainId!==info.hex){
+  st.textContent="Switching your wallet to "+info.name+"…";
+  try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:info.hex}]})}
   catch(e){
    if(e&&e.code===4902){
-    await provider.request({method:"wallet_addEthereumChain",params:[{chainId:"0x2105",chainName:"Base",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://mainnet.base.org"],blockExplorerUrls:["https://basescan.org"]}]});
-    await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});
+    await provider.request({method:"wallet_addEthereumChain",params:[{chainId:info.hex,chainName:info.name,nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:[info.rpc],blockExplorerUrls:[info.explorer]}]});
+    await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:info.hex}]});
    }else throw e;
   }
  }
  const chainNow=await provider.request({method:"eth_chainId"});
- if(chainNow!=="0x2105")throw new Error("wallet is not on Base (chain "+chainNow+") — nothing was sent");
+ if(chainNow!==info.hex)throw new Error("wallet is not on "+info.name+" (chain "+chainNow+") — nothing was sent");
+ const accountsNow=await provider.request({method:"eth_accounts"});if(!accountsNow[0]||accountsNow[0].toLowerCase()!==accounts[0].toLowerCase())throw new Error("wallet account changed — nothing was sent");
  st.textContent="Confirm the bounty in your wallet…";
- const hash=await provider.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)}]});
- st.innerHTML=`Sent. Waiting for Base to include it: <a href="https://basescan.org/tx/${escapeHtml(hash)}" target="_blank" rel="noopener">${escapeHtml(hash.slice(0,10))}…</a>`;
- const receipt=await waitBaseReceipt(hash);
- if(!receipt||receipt.status!=="0x1")throw new Error("the transaction did not go through on Base");
- return{hash,onchainId:bountyIdFromReceipt(receipt)};
+ const hash=await provider.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:chainCore(tx.chain),data:tx.data,value:"0x"+tx.wei.toString(16)}]});
+ st.innerHTML=`Sent. Waiting for ${info.name} to include it: <a href="${info.explorer}/tx/${escapeHtml(hash)}" target="_blank" rel="noopener">${escapeHtml(hash.slice(0,10))}…</a>`;
+ const receipt=await waitBaseReceipt(hash,tx.chain);
+ if(!receipt||receipt.status!=="0x1")throw new Error("the transaction did not go through on "+info.name);
+ return{hash,onchainId:bountyIdFromReceipt(receipt,tx.chain)};
 }
 $("forgeLabSign").addEventListener("click",e=>{
  if(!forgeLabTx()){e.preventDefault();$("forgeLabStatus").textContent="⚠️ Fill title, description and a prize of at least 0.001 ETH before posting."}
@@ -228,12 +227,12 @@ $("forgeLabSend").onclick=async()=>{
  if(!tx){st.textContent="⚠️ Fill title, description and a prize of at least 0.001 ETH first.";return}
  const btn=$("forgeLabSend");btn.disabled=true;
  try{
-  st.textContent="Dry-running the exact transaction on Base before opening your wallet…";
+  st.textContent="Dry-running the exact transaction before opening your wallet…";
   await simulateForgeTx(tx);
   const sent=await sendForgeWithWallet(tx,st);
   if(sent){
-   const web=sent.onchainId!==null?sent.onchainId+WEBSITE_OFFSET:null;
-   st.innerHTML=`✅ Your bounty is live on poidh: ${web?`<a href="https://poidh.xyz/base/bounty/${escapeHtml(web)}" target="_blank" rel="noopener">bounty #${escapeHtml(web)}</a>`:`<a href="https://basescan.org/tx/${escapeHtml(sent.hash)}" target="_blank" rel="noopener">view the transaction</a>`}. Share it so people can claim.`;
+   const web=sent.onchainId!==null?sent.onchainId+chainInfo(tx.chain).offset:null;
+   st.innerHTML=`✅ Your bounty is live on poidh: ${web?`<a href="https://poidh.xyz/${tx.chain}/bounty/${escapeHtml(web)}" target="_blank" rel="noopener">bounty #${escapeHtml(web)}</a>`:`<a href="${chainInfo(tx.chain).explorer}/tx/${escapeHtml(sent.hash)}" target="_blank" rel="noopener">view the transaction</a>`}. Share it so people can claim.`;
    if(typeof loadDareBoard==="function")loadDareBoard();
   }
  }catch(e){
@@ -246,35 +245,35 @@ $("nftBtn").onclick=async()=>{
  if(!Number.isInteger(id)||id<0){meta.textContent="Pick a claim from the finder above, or enter its on-chain token ID (example 5358 = the first #1601 claim). This is NOT the bounty number (1601) and NOT the big website claim number (10674).";return}
  btn.disabled=true;out.innerHTML="";meta.textContent="Reading claims("+id+") + tokenURI("+id+") on "+chain+"…";
  try{
-  const claimRes=await chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0xa888c2cd"+abiWord(id)},"latest"]);
+  const claimRes=await chainRpc(chain,"eth_call",[{to:chainCore(chain),data:"0xa888c2cd"+abiWord(id)},"latest"]);
   const claim=decodeClaim(claimRes.result);
   if(claim.id!==id||!claim.issuer||claim.issuer===ZERO_ADDR)throw new Error("token #"+id+" does not exist on "+chain+" — pick one from the finder above.");
   let media="";
   try{
-   const uriRes=await chainRpc(chain,"eth_call",[{to:POIDH_NFT,data:"0xc87b56dd"+abiWord(id)},"latest"]);
+   const uriRes=await chainRpc(chain,"eth_call",[{to:chainNft(chain),data:"0xc87b56dd"+abiWord(id)},"latest"]);
    const hex=String(uriRes.result).slice(2);
    let uri=decodeAbiString(hex,parseInt(hex.slice(0,64),16)*2);
    if(uri.startsWith("data:application/json")){
     try{const j=JSON.parse(uri.includes("base64,")?atob(uri.split("base64,")[1]):decodeURIComponent(uri.split(",").slice(1).join(",")));
-     uri=ipfsToHttp(j.image||j.image_url||"")||""}catch(e){uri=""}
+     uri=ipfsToHttp(j.animation_url||j.image||j.image_url||"")||""}catch(e){uri=""}
    }else uri=ipfsToHttp(uri)||"";
    if(/^https:\/\//.test(uri)){
-    if(/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(uri))media=uri;
+    if(/\.(png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)(\?|$)/i.test(uri))media=uri;
     else{try{const r=await fetchTimeout(uri,{},8000);if(!r.ok)throw new Error("metadata HTTP "+r.status);
      const ct=r.headers.get("content-type")||"";
      if(ct.startsWith("image/"))media=uri;
-     else{const j=await r.json();media=ipfsToHttp(j.image||j.image_url||"")||""}
+     else{const j=await r.json();let m=j.animation_url||j.image||j.image_url||"";if(m&&!/^(https?:|ipfs:|data:)/i.test(m))m=new URL(m,uri).href;media=ipfsToHttp(m)||m}
     }catch(e){media=""}}
    }
   }catch(e){}
   meta.textContent=`On-chain claim token #${claim.id} · belongs to on-chain bounty #${claim.bountyId} · issuer ${claim.issuer}${claim.accepted?" · accepted 🏆":""}`;
   out.innerHTML=`<div class="ttl" style="font-weight:800">${escapeHtml(cleanText(claim.name).slice(0,90)||"Claim #"+id)}</div>
   <p class="meta">${escapeHtml(cleanText(claim.description).slice(0,300))}</p>
-  ${media?`<img class="nftmedia" src="${escapeHtml(media)}" alt="Claim proof media for token ${id}" referrerpolicy="no-referrer" onerror="this.remove()">`:'<p class="meta">🖼️ media could not be resolved from tokenURI</p>'}
+  ${media?(/\.(mp4|webm|mov)(\?|$)/i.test(media)?`<video class="nftmedia" src="${escapeHtml(media)}" controls playsinline preload="metadata"></video>`:`<img class="nftmedia" src="${escapeHtml(media)}" alt="Claim proof media for token ${id}" referrerpolicy="no-referrer" onerror="this.remove()">`):'<p class="meta">🖼️ media could not be resolved from tokenURI</p>'}
   <div class="lenses" id="nftLenses"><p class="meta">🎨 Critic calling L1 through 3 lenses…</p></div>
   <p class="meta">Proof: <button class="ghost" style="padding:4px 12px" id="nftProof">Copy cast call</button> <span id="nftProofMeta"></span></p>`;
   $("nftProof").onclick=async()=>{
-   const cmd=`cast call ${POIDHV3} 0xa888c2cd${abiWord(id)} --rpc-url ${chain==="base"?"https://base.publicnode.com":"https://arbitrum.publicnode.com"}`;
+   const cmd=`cast call ${chainCore(chain)} 0xa888c2cd${abiWord(id)} --rpc-url ${chainInfo(chain).rpc}`;
    try{await navigator.clipboard.writeText(cmd);$("nftProofMeta").textContent="✅ copied"}catch(e){prompt("Copy this cast call:",cmd)}
   };
   const word=duelWord({title:claim.name,description:claim.description,claimId:id},new Set());
@@ -313,9 +312,9 @@ async function nftLoadFinder(){
   if(seq!==nftFinderSeq)return;
   if(d.onChainId==null)throw new Error("that bounty has no on-chain id in poidh data");
   const tokenIds=[];let done=false,walkIncomplete=false;
-  for(let i=0;i<60&&!done;i+=6){
+  for(let i=0;!done;i+=6){
    const idx=Array.from({length:6},(_,j)=>i+j);
-   const settled=await Promise.allSettled(idx.map(j=>chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0x34414835"+abiWord(d.onChainId)+abiWord(j)},"latest"])));
+   const settled=await Promise.allSettled(idx.map(j=>chainRpc(chain,"eth_call",[{to:chainCore(chain),data:"0x34414835"+abiWord(d.onChainId)+abiWord(j)},"latest"])));
    for(const x of settled){
     if(x.status==="fulfilled")tokenIds.push(parseInt(x.value.result,16));
     else if(x.reason&&x.reason.revert){done=true;break}
@@ -324,13 +323,13 @@ async function nftLoadFinder(){
   }
   if(!tokenIds.length){sel.innerHTML='<option value="">no on-chain claims yet</option>';meta.textContent="ℹ️ "+chain+" bounty #"+bid+" has no on-chain claims yet.";return}
   const names=await Promise.all(tokenIds.map(async tid=>{
-   try{const r=await chainRpc(chain,"eth_call",[{to:POIDHV3,data:"0xa888c2cd"+abiWord(tid)},"latest"]);
+   try{const r=await chainRpc(chain,"eth_call",[{to:chainCore(chain),data:"0xa888c2cd"+abiWord(tid)},"latest"]);
     return decodeClaim(r.result).name}catch(e){return ""}
   }));
   if(seq!==nftFinderSeq)return;
   sel.innerHTML=tokenIds.map((tid,i)=>`<option value="${tid}">token #${tid} · ${escapeHtml(cleanText(names[i]).slice(0,55)||"claim")}</option>`).join("");
   if(!$("nftId").value||tokenIds.includes(+$("nftId").value)){$("nftId").value=tokenIds[tokenIds.length-1];sel.value=String(tokenIds[tokenIds.length-1])}
-  meta.textContent=`✅ ${tokenIds.length>=60?"≥":""}${tokenIds.length} claim token(s) found for ${chain} bounty #${bid} (on-chain bounty #${d.onChainId})${walkIncomplete?" — walk interrupted by an RPC error, list may be incomplete":""}. Pick one — token ID filled in for you.`;
+  meta.textContent=`✅ ${tokenIds.length} claim token(s) found for ${chain} bounty #${bid} (on-chain bounty #${d.onChainId})${walkIncomplete?" — walk interrupted by an RPC error, list may be incomplete":""}. Pick one — token ID filled in for you.`;
  }catch(e){if(seq===nftFinderSeq){sel.innerHTML='<option value="">finder failed — try again</option>';meta.textContent="⚠️ "+e.message}}
 }
 $("nftFind").onclick=nftLoadFinder;
@@ -356,9 +355,11 @@ $("pingBtn").onclick=async()=>{
   $("pingMeta").textContent="raw reply, verbatim";
  }catch(e){$("pingMeta").textContent="⚠️ "+e.message}
 };
-$("rpcSave").onclick=()=>{
+$("rpcSave").onclick=async()=>{
  const url=$("rpcInput").value.trim();
- if(!/^https:\/\/[^\s]+$/.test(url)){$("rpcMeta").textContent="⚠️ Enter a valid https:// RPC URL.";return}
+ let parsed;try{parsed=new URL(url)}catch(e){parsed=null}
+ if(!parsed||parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.hash){$("rpcMeta").textContent="⚠️ Enter an https:// RPC URL without credentials or fragment.";return}
+ try{await verifyRpcChain(url,"mainnet")}catch(e){$("rpcMeta").textContent="⚠️ RPC rejected: "+e.message;return}
  try{sessionStorage.setItem("gtw-rpc",url)}catch(e){}
  if(!RPCS.includes(url))RPCS.unshift(url);
  $("rpcMeta").textContent="✅ Saved for this session — duels will try it first.";
@@ -370,11 +371,11 @@ $("rpcSave").onclick=()=>{
 // seed-picked proof mode, machine-readable authorship tag, exact replay
 // verification, on-chain sequel cards + dare board, shareable replay links.
 const PROOF_MODES=[
- {name:"Photograph it",ask:"Take one photo that answers this line."},
- {name:"Act it out",ask:"Film a clip of 30 seconds or less in which you act this line out."},
- {name:"Make it",ask:"Make something with your hands that says this line, then photograph it."},
- {name:"Find it",ask:"Go out and find this line somewhere in your town: a sign, a scene, an object. Photograph what you found."},
- {name:"Do it for someone",ask:"Do something for another person that this line would approve of. Show the proof, and keep their face out unless they agree."}];
+ {name:"Frame the answer",ask:"Take one original photo that makes the line visible."},
+ {name:"Perform the answer",ask:"Record a clip under 30 seconds performing your reading of the line."},
+ {name:"Build the answer",ask:"Make a physical object inspired by the line and photograph the result."},
+ {name:"Spot the answer",ask:"Find a sign, scene, or object nearby that echoes the line and photograph it."},
+ {name:"Pass it on",ask:"Do a small kind act inspired by the line; show proof without faces unless they consent."}];
 const proofModeOf=seed=>PROOF_MODES[parseInt(String(seed).slice(-2),16)%PROOF_MODES.length];
 const COMMON_WORDS=new Set("a about above across act add advice after again against age ago agree air all almost alone along already also always am among an and anger angry animal another answer answers any anyone anything are arithmetic around art as ask asked asking at away back bad bake be beautiful because become bed been before begin being believe best better between big bike bird bit block blue bold book boredom born both box brain brave braver bread break bring brother build busy but buy by call calm came can cannot care carry cat chain change chart check child choose city clean clear clearly close coffee cold come complete cook could count cry curious dance dark day days dear decide decided define deserve did different dig do does dog done door down draw dream dress drink drive each early earth easy eat else end enough even ever every everyone everything expect eye eyes face fair fall far farewell fast fear feel few fight find fine finish fire first fix floor flower fly follow food for forget forgive found free friend friends from full fun funny future game garden gas gave get gift give glad go god going gold good got great green ground grow had half hand handle happy hard has hat have he head hear heard heart hello help her here high hill him his hold home hope hot hour house how human i idea if important in inside interesting is it its joy just keep kind kindly know language large last late laugh learn least leave left less let letter life light like line listen little live long look looking lose lost lot love low luck machine made make makes man many market may maybe me mean meet mind mint minute mode money month moon more morning most mostly mother move much music must my name near need never new next nice night no none not note nothing now numbers of off often oh old on once one only onion open opening or other our out outside over own paint paper park part pass past pay people perfect person phone pick picture place plan plant play please pocket point poor pour power proof prove put question quiet rain rare read ready real really reason red remember rest right ring river road roast rock room run said same say says sea secret see seen sell send shared she shoe short should show side sign signal simple sing sit sky sleep slow small smile so some someone something sometimes song soon sorry sound speak spend stairs stand star start stay step still stone stop story strange street strong sun sure table take talk tea tell text than thank that the their them then there these they thing things think thinking this those though three through time tiny tired to today together told tomorrow tone too took touch toward town tree true trust try turn two under understand understood until up us use very visit voice wait walk wall wallet want warm was watch water way we wear weather week weights well went were what when where which while white who whole why will win wind window wish with without woman wonder word words work world worth would write wrong yes yesterday yet you young your yourself".split(" "));
 // Readability rule, printed: share of common-English words in the line,
@@ -478,10 +479,12 @@ async function verifyDareBounty(b){
  const tag=parseDareTag(b&&b.description);
  if(!tag)return{status:"untagged"};
  const claimed=quotedDareLine(b.name,b.description);
+ const descLine=(String(b.description||"").match(/\n"(.+)"\n/)||[])[1]||null;
  const prompt=hexToText(tag.promptHex.slice(2));
  const a=await replayFrontDoor(prompt,tag.seed);
- const ok=claimed!==null&&cleanDareLine(a.reply)===claimed;
- return{status:ok?"verified":"mismatch",claimed,replayed:a.reply,read:a.read,tag};
+ const line=cleanDareLine(a.reply),mode=proofModeOf(tag.seed);
+ const ok=claimed===line&&descLine===line&&String(b.description||"").includes(mode.name);
+ return{status:ok?"verified":"mismatch",claimed,descLine,replayed:a.reply,read:a.read,tag,proofMode:mode.name};
 }
 // --- PoidhV3 contract reads on Base (batch JSON-RPC, original code) ---
 const WEBSITE_OFFSET=986; // poidh.xyz/base/bounty/<on-chain id + 986> on Base
@@ -557,7 +560,7 @@ function showDareTicket(d,kicker){
 Dare ${escapeHtml(d.seed.slice(2,8).toUpperCase())} · ${d.replayed?"replayed at":"Ethereum block"} ${d.block?Number(d.block).toLocaleString("en-US"):"now"} · the model read “${escapeHtml(d.read)}” · ${d.draws?`clearest of ${d.draws} draws (readability rule printed in the Lab notes)`:"rewritten from its seed"}
 Prompt “${escapeHtml(d.prompt)}” · seed ${escapeHtml(d.seed)}
 Forge Lab draft below is filled with the exact title, proof mode and authorship tag — preview it, dry-run it, then post only from your own wallet if you choose.
-<button class="ghost" style="padding:4px 12px" id="dareAgain">Draw again</button> <button class="ghost" style="padding:4px 12px" id="dareShare">Copy link to this dare</button> <button class="ghost" style="padding:4px 12px" id="dareVerify">Verify authorship via replay()</button> <a href="https://etherscan.io/address/${FRONTDOOR}#readContract" target="_blank" rel="noopener">Replay it yourself on Etherscan ↗</a> <span class="meta" id="dareVerifyMeta"></span></div>`;
+<button class="ghost" style="padding:4px 12px" id="dareAgain">Draw again</button> <button class="ghost" style="padding:4px 12px" id="dareShare">Share dare</button> <button class="ghost" style="padding:4px 12px" id="dareCard">Dare PNG</button> <button class="ghost" style="padding:4px 12px" id="dareVerify">Verify authorship via replay()</button> <a href="https://etherscan.io/address/${FRONTDOOR}#readContract" target="_blank" rel="noopener">Replay it yourself on Etherscan ↗</a> <span class="meta" id="dareVerifyMeta"></span></div>`;
  const nextTitle=dareTitleFor(d.reply),nextDesc=dareDescriptionFor(d);
  const userEdited=($("forgeLabTitle").value&&$("forgeLabTitle").value!==lastAutoForgeTitle)||($("forgeLabDesc").value&&$("forgeLabDesc").value!==lastAutoForgeDesc);
  if(!userEdited||confirm("Replace your edited Forge Lab draft with this dare?")){
@@ -567,7 +570,8 @@ Forge Lab draft below is filled with the exact title, proof mode and authorship 
  try{history.replaceState(null,"","#d="+d.promptHex+"."+d.seed+(d.sequel?"."+d.sequel.websiteId:""))}catch(e){}
  if(typeof updateForgePreview==="function")updateForgePreview();
  $("dareAgain").onclick=()=>drawDare(d.prompt,d.sequel);
- $("dareShare").onclick=async()=>{try{await navigator.clipboard.writeText(share);$("dareVerifyMeta").textContent="✅ dare link copied — it recomputes the line from L1, so it cannot carry a fake"}catch(e){prompt("Copy link to this dare:",share)}};
+ $("dareShare").onclick=async()=>{const text="ChatEVM dare: "+cleanDareLine(d.reply);try{if(navigator.share)await navigator.share({title:"ChatEVM dare",text,url:share});else{await navigator.clipboard.writeText(share);$("dareVerifyMeta").textContent="✅ dare link copied — it recomputes the line from L1"}}catch(e){if(e.name!=="AbortError")prompt("Copy link to this dare:",share)}};
+ $("dareCard").onclick=()=>{const c=document.createElement("canvas");c.width=1200;c.height=630;const x=c.getContext("2d");x.fillStyle="#07120d";x.fillRect(0,0,1200,630);x.fillStyle="#e9c46a";x.font="bold 44px system-ui";x.fillText("CHATEVM DARE",70,100);x.fillStyle="#fff8e7";x.font="bold 58px system-ui";const words=cleanDareLine(d.reply).split(/\s+/);let line="",y=210;for(const w of words){if((line+" "+w).length>34){x.fillText(line,70,y);y+=72;line=w}else line=line?line+" "+w:w}if(line)x.fillText(line,70,y);x.font="32px system-ui";x.fillStyle="#c3d4bf";x.fillText(m.name+" · replayable on Ethereum L1",70,540);x.fillText("guess-the-winner-red.vercel.app",70,590);c.toBlob(async blob=>{const f=new File([blob],"chatevm-dare.png",{type:"image/png"});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:"ChatEVM dare",url:share});else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=f.name;a.click()}}catch(e){if(e.name!=="AbortError")$("dareVerifyMeta").textContent="⚠️ PNG share failed"}},"image/png")};
  $("dareVerify").onclick=async()=>{try{const a=await replayFrontDoor(d.prompt,d.seed);$("dareVerifyMeta").textContent=`replay() → “${a.reply}” `+(cleanDareLine(a.reply)===cleanDareLine(d.reply)?"identical = authorship proven ✅":"differs — report this!")}catch(e){$("dareVerifyMeta").textContent="⚠️ "+e.message}};
 }
 let dareBusy=false,dareSeq=0;
@@ -697,13 +701,14 @@ async function loadDareBoard(){
   out.innerHTML=bs.map(b=>{
    const web=b.id+WEBSITE_OFFSET,tag=parseDareTag(b.description),state=bountyStateOnchain(b);
    const line=quotedDareLine(b.name,b.description)||b.name;
-   return`<div class="verdict">🎲 “${escapeHtml(cleanDareLine(line))}”
-${escapeHtml(proofModeOf(tag.seed).name)} · <a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener">poidh #${web}</a>, ${fmtEthWei(b.amount)} ETH, ${state==="open"?"open for claims":state==="paid"?"paid out":"cancelled"}<span class="meta" id="boardBadge${b.id}">Checking with ChatEVM…</span></div>`;
+   return`<div class="verdict dare-board-card" data-state="${state}" data-web="${web}">🎲 “${escapeHtml(cleanDareLine(line))}”
+${escapeHtml(proofModeOf(tag.seed).name)} · <a href="https://poidh.xyz/base/bounty/${web}" target="_blank" rel="noopener">poidh #${web}</a>, ${fmtEthWei(b.amount)} ETH, ${state==="open"?"open for claims":state==="paid"?"paid out":"cancelled"} · ${b.createdAt?Math.max(0,Math.floor((Date.now()/1000-b.createdAt)/86400))+"d old":"age unknown"} · <span class="boardClaims" id="boardClaims${b.id}">claims…</span><span class="meta" id="boardBadge${b.id}">Checking with ChatEVM…</span></div>`;
   }).join("");
   for(const b of bs){
+   fetchBountyData("base",b.id+WEBSITE_OFFSET).then(d=>{const el=$("boardClaims"+b.id);if(el)el.textContent=d&&Array.isArray(d.claims)?d.claims.length+" claims":"claims unknown"}).catch(()=>{});
    verifyDareBounty(b).then(v=>{
     const el=$("boardBadge"+b.id);if(!el)return;
-    el.textContent=v.status==="verified"?"✅ ChatEVM wrote this. Replayed on Ethereum just now.":"⚠️ Does not match what ChatEVM writes for this seed — treat as forged.";
+    el.closest(".dare-board-card").dataset.genuine=v.status==="verified"?"1":"0";el.textContent=v.status==="verified"?"✅ ChatEVM wrote this. Replayed on Ethereum just now.":"⚠️ Does not match what ChatEVM writes for this seed — treat as forged.";
    }).catch(()=>{const el=$("boardBadge"+b.id);if(el)el.textContent="Could not reach Ethereum to check."});
   }
  }catch(e){
@@ -750,7 +755,7 @@ async function dareFromLink(){
    const prompt=hexToText(m[1].slice(2));
    const[a,blk]=await Promise.all([replayFrontDoor(prompt,m[2].toLowerCase()),fetchBlockInfo().then(x=>x.block).catch(()=>null)]);
    $("darePrompt").value=prompt;dareByteCount();
-   showDareTicket({...a,prompt,promptHex:m[1].toLowerCase(),seed:m[2].toLowerCase(),block:blk,replayed:true,
+   document.getElementById("dareLab").scrollIntoView({block:"start"});showDareTicket({...a,prompt,promptHex:m[1].toLowerCase(),seed:m[2].toLowerCase(),block:blk,replayed:true,
     sequel:m[3]?{websiteId:Number(m[3]),claimName:prompt}:null},"Shared dare, rewritten by ChatEVM just now");
    $("dareMeta").textContent="";
   }catch(e){$("dareMeta").textContent="⚠️ Could not recompute the shared dare: "+e.message}
@@ -767,7 +772,7 @@ async function dareFromLink(){
   }catch(e){$("dareMeta").textContent="⚠️ dare replay: "+e.message}
  }
 }
-dareFromLink();
+dareFromLink();window.addEventListener("hashchange",()=>{if(/^#(d|v)=/.test(location.hash)){document.getElementById("dareLab").scrollIntoView({block:"start"});dareFromLink()}});
 
 let mangaData=null,mangaLoadSeq=0;
 function mangaInvalidate(){
