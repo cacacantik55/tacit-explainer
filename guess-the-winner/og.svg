@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"><rect width="1200" height="630" fill="#0b0e1a"/><circle cx="930" cy="100" r="42" fill="#ffd166"/><circle cx="1020" cy="100" r="42" fill="#6ee7b7"/><circle cx="1110" cy="100" r="42" fill="#c4b5fd"/><text x="60" y="150" font-family="sans-serif" font-size="82" font-weight="900" fill="#ffd166">Guess the Winner</text><text x="60" y="235" font-family="sans-serif" font-size="42" font-weight="700" fill="#f2f4ff">You vs ChatEVM vs the Issuer</text><text x="60" y="325" font-family="sans-serif" font-size="34" fill="#9aa3c7">Guess which claim really won a finished poidh bounty.</text><text x="60" y="380" font-family="sans-serif" font-size="34" fill="#9aa3c7">Then a 200k-parameter model inside Ethereum picks, live on L1.</text><text x="60" y="520" font-family="sans-serif" font-size="36" font-weight="700" fill="#6ee7b7">Built for poidh bounty #1601 · ChatEVM x poidh</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d2b1d"/><stop offset="1" stop-color="#05120c"/></linearGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<rect x="28" y="28" width="1144" height="574" rx="34" fill="none" stroke="#e9c46a" stroke-width="3"/>
+<rect x="64" y="58" width="620" height="50" rx="25" fill="#7a2323" stroke="#e9c46a" stroke-width="2"/>
+<text x="82" y="91" font-family="sans-serif" font-size="24" font-weight="700" fill="#fff8e7">CHRISTMAS EDITION · POIDH BOUNTY #1601</text>
+<text x="64" y="210" font-family="Georgia,serif" font-size="82" font-weight="700" fill="#fff8e7">Guess the</text>
+<text x="64" y="306" font-family="Georgia,serif" font-size="92" font-weight="700" fill="#e9c46a">Winner</text>
+<text x="64" y="362" font-family="sans-serif" font-size="36" font-weight="700" fill="#fff8e7">You vs ChatEVM vs the Issuer</text>
+<text x="64" y="414" font-family="sans-serif" font-size="29" fill="#c3d4bf">Real finished bounties. Real claim photos.</text>
+<text x="64" y="456" font-family="sans-serif" font-size="29" fill="#c3d4bf">A 200k-parameter model duels live on Ethereum.</text>
+<rect x="64" y="522" width="390" height="48" rx="24" fill="#14532d" stroke="#8fe3ae" stroke-width="2"/>
+<text x="82" y="554" font-family="sans-serif" font-size="23" font-weight="700" fill="#fff">NO WALLET OR FEES TO PLAY</text>
+<g font-family="sans-serif" font-weight="700" text-anchor="middle">
+<rect x="745" y="165" width="130" height="235" rx="24" fill="#173325" stroke="#e9c46a" stroke-width="3"/>
+<rect x="1005" y="165" width="130" height="235" rx="24" fill="#3a2020" stroke="#e9c46a" stroke-width="3"/>
+<rect x="860" y="128" width="160" height="317" rx="24" fill="#26402a" stroke="#e9c46a" stroke-width="3"/>
+<text x="810" y="255" font-size="72" fill="#e9c46a">?</text><text x="810" y="360" font-size="22" fill="#fff8e7">YOU</text>
+<text x="1070" y="255" font-size="62" fill="#e9c46a">★</text><text x="1070" y="360" font-size="22" fill="#fff8e7">ISSUER</text>
+<polygon points="940,170 900,250 980,250" fill="#2f9e63"/><polygon points="940,205 910,270 970,270" fill="#8fe3ae"/>
+<text x="940" y="402" font-size="22" fill="#fff8e7">CHATEVM</text>
+<text x="940" y="492" font-size="24" fill="#e9c46a">CHATEVM CHAMPION</text>
+</g></svg>

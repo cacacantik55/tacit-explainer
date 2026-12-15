@@ -6,7 +6,7 @@ Play it: https://guess-the-winner-red.vercel.app/
 
 Source: https://github.com/cacacantik55/tacit-explainer/tree/main/guess-the-winner
 
-Custom OG image: https://guess-the-winner-red.vercel.app/og.png?v=1601 (1200×630, references poidh bounty #1601)
+Custom OG image: https://guess-the-winner-red.vercel.app/og.png?v=1601-audit (1200×630, references poidh bounty #1601)
 
 Credits: [ChatEVM](https://chatevm.abxfs.app) by RyleyOh · [poidh](https://poidh.xyz)
 
@@ -16,7 +16,7 @@ who the issuer paid. Then [ChatEVM](https://chatevm.abxfs.app) — a
 200,000-parameter chat model living entirely inside Ethereum — duels the
 claims head-to-head in a knockout bracket live on L1. Then the real winner
 is revealed. Score: You vs ChatEVM vs Issuer, with streaks, difficulty
-levels, a daily challenge (same cards for everyone that day), shareable
+levels, a UTC daily challenge (same seeded pool; photo probing can vary cards), shareable
 round links, a downloadable score card, and a custom loader for any
 finished bounty.
 
@@ -42,11 +42,11 @@ finished bounty.
   advances. If it names neither or both, the tiebreak is the parity of
   `sha256(reply)`, disclosed on the duel card. No invented scores, no
   sentiment lexicon.
-- **Challenge a friend**: every match has a seed. The challenge link replays the same bounties in the same order, the same cards in the same positions, and the same deterministic ChatEVM duels, with your score as the target to beat. No account, no backend: the whole match travels in the link.
+- **Challenge a friend**: every match has a seed. The challenge link carries the actual bounty list played, the seed and your score as the target. Duels are deterministic; cards are re-dealt from the same seed, so live photo probing can vary the exact set. No account or backend is needed.
 - **Séance mode** reads `exchange(id)` from the ChatEVM minter contract
   `0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34` (NFT:
   `0x84cfFF976D10ab1AEB73af9Bc41f0F6d0FE2264a`), pulling real mint
-  conversations stored on Ethereum forever.
+  conversations stored in the minter contract on Ethereum.
 
 ## Verify it yourself
 
@@ -60,14 +60,14 @@ identical answer coming back from L1.
 
 ## Run it
 
-Static site, no build step, no backend, no API keys, no wallet:
+Static site, no build step, no backend or API keys, and no wallet or fees to play (optional Forge posting uses your own wallet and prize):
 
 ```
 python3 -m http.server
 ```
 
-Permissionless and maintenance-free: it keeps working as long as Ethereum
-public RPCs and poidh public data exist. Multiple RPC fallbacks with
+Permissionless and static: it depends on public Ethereum RPCs, poidh public
+data and static hosting staying available. Multiple RPC fallbacks with
 timeouts are built in. Custom OG image references bounty #1601.
 
 ## Credits
@@ -131,7 +131,7 @@ scratch in this codebase (no rival text/code/images copied):
   block; the proof drawer shows block + `sha256(seed|prompt|reply|block)`
   receipt + copyable cast/curl/receipt JSON anyone can recompute.
 - **AGREE/DISAGREE stamp + lifetime accuracy** kept locally across matches.
-- **Ask ChatEVM terminal**: question distilled to ≤5 short words, shrinks
+- **Ask ChatEVM terminal**: question distilled to ≤4 short words, shrinks
   one word on a too-long revert (disclosed), deterministic seed, raw reply.
 - **Next-bounty hunter**: discovers the latest Base bounty id live by
   probing (never a hardcoded range), ranks open bounties by a printed
@@ -192,8 +192,8 @@ scratch in this codebase (no rival text/code/images copied):
   from the PoidhV3 contract, its tag parsed, and `replay(prompt, seed)`
   must return the exact quoted line or it is flagged as forged. Tags from
   other dare tools are recognised too.
-- **Dare board**: dare bounties read straight from the contract (newest
-  300 window, memoised scan), state/amount/claim count shown, each
+- **Dare board**: dare bounties read straight from the contract (full-history scan,
+  memoised after the first complete pass), state/amount/claim count shown, each
   replay-checked before it shows as genuine.
 - **Sequels**: finished (paid) bounties read from the contract, winning
   claim name becomes the next prompt, proof photo first, cached on-device.
@@ -201,3 +201,24 @@ scratch in this codebase (no rival text/code/images copied):
   from L1, so a link cannot carry a fake line. `#v=<id>` opens a check.
 - Source is split for size: `index.html` + `app.js` (game) + `lab.js`
   (Lab, dare, manga court). No build step, no backend, no keys.
+
+
+## Back home, lazy Lab and audit hardening
+
+- **Back home everywhere**: a floating `⌂ Back home` button is always
+  visible, the game action row has its own home button, and every Lab /
+  details flow injects one too. Going home autosaves an unfinished match
+  for Resume, clears challenge/dare URL state, collapses bonus panels and
+  returns focus to the judge tour without erasing Lab drafts.
+- **Lazy Lab loading**: NFT finder, Manga defendants, sequel cards and the
+  dare board load only when the supporting lab nears the viewport, and do
+  not auto-load under Data Saver / 2G. This keeps the game hero fast and
+  avoids self-rate-limiting poidh/RPCs on page open.
+- **Audit fixes**: failed-round spare swapping cannot ping-pong, card
+  dealing has a deadline and probes the winner to avoid a placeholder
+  leak, duel shrink cannot produce identical words, Forge enforces the
+  0.001 ETH minimum and simulates before wallet posting, wallet chain is
+  verified as Base before sending, bogus NFT token IDs are rejected, the
+  dare board scans full contract history, Manga Court does not count
+  unverifiable evidence against a defendant, and the service worker never
+  serves HTML for a failed script.

@@ -4,7 +4,7 @@ const MINTER="0x618659C11E334C5C178C3f6d2053DAAdbc7e1F34";
 const RPCS=["https://ethereum.publicnode.com","https://eth.drpc.org","https://ethereum-rpc.publicnode.com","https://rpc.mevblocker.io","https://eth-pokt.nodies.app"];
 try{const customRpc=sessionStorage.getItem("gtw-rpc");if(customRpc&&/^https:\/\//.test(customRpc))RPCS.unshift(customRpc)}catch(e){}
 const POIDHV3="0x5555Fa783936C260f77385b4E153B9725feF1719";
-const CHAIN_RPCS={base:["https://base.publicnode.com","https://base.drpc.org","https://mainnet.base.org"],arbitrum:["https://arbitrum.publicnode.com","https://arbitrum.drpc.org","https://arb1.arbitrum.io/rpc"]};
+const CHAIN_RPCS={base:["https://base.publicnode.com","https://base.drpc.org","https://mainnet.base.org"],arbitrum:["https://arbitrum.publicnode.com","https://arbitrum.drpc.org","https://arb1.arbitrum.io/rpc"],mainnet:["https://ethereum.publicnode.com","https://eth.drpc.org","https://rpc.mevblocker.io"]};
 const POOL=[["base",1565],["base",1568],["base",1576],["base",1552],["base",1542],["base",1573],["arbitrum",290],["arbitrum",243],["arbitrum",341],["arbitrum",245],["arbitrum",236],["arbitrum",221],["arbitrum",198],["arbitrum",199]];
 const $=id=>document.getElementById(id);
 let game=null, roundToken=0;
@@ -19,7 +19,9 @@ async function rpcRaw(url,method,params){
  const r=await fetchTimeout(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})},9000);
  if(!r.ok)throw new Error("RPC HTTP "+r.status);
  const j=await r.json();
- if(j.error){const m=j.error.message||"rpc error";const e=new Error(m);e.revert=/revert/i.test(m);throw e}
+ if(j.error){let m=j.error.message||"rpc error";const d=j.error.data;
+  if(typeof d==="string"&&d.startsWith("0x08c379a0")){try{const len=parseInt(d.slice(74,138),16);const reason=hexToText(d.slice(138,138+len*2));if(reason)m+=": "+reason}catch(_){}}
+  const e=new Error(m);e.revert=/revert/i.test(m);throw e}
  if(j.result===undefined||j.result===null)throw new Error("empty RPC result");
  return j.result;
 }
@@ -42,14 +44,17 @@ async function rpcCall(to,data,pinned){
  };
  // Race the first three RPCs so one hung endpoint cannot stall a duel;
  // a true contract revert rejects on every endpoint and is re-thrown as-is.
+ let errs=[];
  try{return await Promise.any(order.slice(0,3).map(attempt))}
- catch(e){
-  const errs=e&&e.errors?e.errors:[e];
-  if(errs.some(x=>x&&x.revert)){const r=errs.find(x=>x.revert);throw r}
- }
+ catch(e){errs=e&&e.errors?e.errors:[e]}
+ // A lone "revert" next to network errors may be one RPC misbehaving
+ // (gas/block), not the contract. Only trust it when corroborated:
+ // every error is a revert, or the remaining RPCs agree.
  let last;
  for(const url of order.slice(3)){try{return await attempt(url)}
-  catch(e){if(e.revert)throw e;last=e.name==="AbortError"?"timeout":e.message}}
+  catch(e){errs.push(e);last=e.name==="AbortError"?"timeout":e.message}}
+ const reverts=errs.filter(x=>x&&x.revert);
+ if(reverts.length&&(reverts.length===errs.length||reverts.length>=2))throw reverts[0];
  throw new Error("All Ethereum RPCs refused the call ("+(last||"timeout")+"). Try again in a moment.");
 }
 function hexToText(h){const pairs=String(h||"").match(/.{2}/g)||[];const b=new Uint8Array(pairs.map(x=>parseInt(x,16)));return new TextDecoder().decode(b)}
@@ -104,10 +109,15 @@ async function duel(chain,bountyId,a,b,pinned){
   catch(e){
    if(!e.revert)throw e;
    if(!shrunkFrom)shrunkFrom=prompt;
-   if(wa.length>=wb.length&&wa.length>3)wa=wa.slice(0,-2);
-   else if(wb.length>3)wb=wb.slice(0,-2);
-   else if(wa.length>3)wa=wa.slice(0,-1);
+   const shrink=w=>w.length>5?w.slice(0,-2):w.length>3?w.slice(0,-1):w;
+   if(wa.length>=wb.length&&wa.length>3)wa=shrink(wa);
+   else if(wb.length>3)wb=shrink(wb);
+   else if(wa.length>3)wa=shrink(wa);
    else throw e;
+   if(wa===wb){ // identical words make a meaningless duel; split them
+    if(wb.length>3)wb=wb.slice(0,-1);else if(wa.length>3)wa=wa.slice(0,-1);
+    if(wa===wb)throw e;
+   }
    prompt=wa+" or "+wb;
   }
  }
@@ -122,7 +132,8 @@ async function duel(chain,bountyId,a,b,pinned){
 }
 function ipfsToHttp(u){
  if(!u||typeof u!=="string")return null;
- if(u.startsWith("ipfs://"))return "https://ipfs.io/ipfs/"+u.slice(7).replace(/^ipfs\//,"");
+ if(/^ipfs:\/\//i.test(u))return "https://ipfs.io/ipfs/"+u.slice(7).replace(/^ipfs\//i,"");
+ if(/^ar:\/\//i.test(u))return "https://arweave.net/"+u.slice(5);
  if(u.startsWith("http://"))return "https://"+u.slice(7);
  if(u.startsWith("https://")||u.startsWith("data:image/"))return u;
  return null;
@@ -137,11 +148,12 @@ function imageCandidates(u){
  }}
  return out;
 }
-async function probeImage(url,ms=4500){
+async function probeImage(url,ms=3500){
+ const started=Date.now();
  // Fast path: 1KB range request verifies the host is alive without
  // downloading multi-MB photos just to deal the cards.
  try{
-  const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
+  const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),Math.min(ms,2200));
   try{
    const r=await fetch(url,{headers:{Range:"bytes=0-1023"},signal:ctl.signal,referrerPolicy:"no-referrer"});
    const ct=r.headers.get("content-type")||"";
@@ -150,12 +162,12 @@ async function probeImage(url,ms=4500){
    // 403/404/non-image on fetch is not proof the photo is dead:
    // hotlink protection often blocks fetch but serves <img>. Fall through.
   }finally{clearTimeout(t)}
- }catch(e){if(e.name==="AbortError")return null}
+ }catch(e){/* slow gateway may still serve <img>; fall through */}
  // CORS-blocked or odd host: fall back to a real Image load.
  return new Promise(res=>{
   const im=new Image();let done=false;
   const fin=v=>{if(!done){done=true;res(v)}};
-  const t=setTimeout(()=>fin(null),ms);
+  const t=setTimeout(()=>fin(null),Math.max(600,ms-(Date.now()-started)));
   im.onload=()=>{clearTimeout(t);fin(im.naturalWidth>0?url:null)};
   im.onerror=()=>{clearTimeout(t);fin(null)};
   im.referrerPolicy="no-referrer";im.src=url;
@@ -168,19 +180,26 @@ async function resolveImage(c){
  let img=null;
  if(/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(uri))img=uri;
  else{
-  // Metadata often lives on one IPFS gateway (mypinata) that can be slow
-  // or down on mobile; try every gateway before giving up on the photo.
-  for(const cand of imageCandidates(uri)){
-   try{
-    const r=await fetchTimeout(cand,{},8000); if(!r.ok)continue;
-    const ct=r.headers.get("content-type")||"";
-    if(ct.startsWith("image/")){img=cand;break}
-    const m=await r.json();
-    img=ipfsToHttp(m.image||m.image_url||null);
-    if(!img){const anim=ipfsToHttp(m.animation_url||null);
-     img=anim&&/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(anim)?anim:null;}
-    if(img)break;
-   }catch(e){}
+  // Try the original metadata host first (usually fastest); only race the
+  // fallback gateways if it fails. Racing every gateway for every card
+  // caused a request storm and 429s.
+  const fetchMeta=async cand=>{
+   const r=await fetchTimeout(cand,{},4500); if(!r.ok)throw new Error("metadata HTTP "+r.status);
+   const ct=r.headers.get("content-type")||"";
+   if(ct.startsWith("image/"))return cand;
+   const m=await r.json();
+   let found=ipfsToHttp(m.image||m.image_url||null);
+   if(!found){const anim=ipfsToHttp(m.animation_url||null);
+    found=anim&&/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(anim)?anim:null;}
+   if(!found)throw new Error("metadata has no image");
+   return found;
+  };
+  const metaCands=imageCandidates(uri);
+  try{img=await fetchMeta(metaCands[0])}
+  catch(e){
+   const metaResults=await Promise.allSettled(metaCands.slice(1).map(fetchMeta));
+   const metaOk=metaResults.find(x=>x.status==="fulfilled");
+   if(metaOk)img=metaOk.value;
   }
   if(!img)return null;
  }
@@ -188,11 +207,17 @@ async function resolveImage(c){
  // Some claim photos live on dead hosts (404/503/dead tunnels, verified
  // live in the pool). Probe the URL, fall back across IPFS gateways, and
  // report null so card selection can prefer claims whose photo loads.
- for(const cand of imageCandidates(img)){
+ const imgCands=imageCandidates(img);
+ const firstProbe=await probeImage(imgCands[0]);
+ if(firstProbe)return firstProbe;
+ if(imgCands.length<2)return null;
+ const probes=await Promise.allSettled(imgCands.slice(1).map(async cand=>{
   const ok=await probeImage(cand);
-  if(ok)return ok;
- }
- return null;
+  if(!ok)throw new Error("photo probe failed");
+  return ok;
+ }));
+ const probeOk=probes.find(x=>x.status==="fulfilled");
+ return probeOk?probeOk.value:null;
  })(); _imgCache.set(key,p);
  p.then(v=>{if(!v)_imgCache.delete(key)});
  return p;
@@ -201,23 +226,39 @@ async function resolveImage(c){
 // the seeded order stable so challenge links replay the same match.
 async function selectCards(d,winner,others,n){
  const need=n-1,ok=[],rest=[];let i=0;
- const cap=others.length;
- while(ok.length<need&&i<cap){
-  const batch=others.slice(i,Math.min(cap,i+Math.max(need-ok.length+3,4)));
+ const cap=others.length,deadline=Date.now()+10000;
+ const resolveTimed=c=>Promise.race([
+  resolveImage(c).catch(()=>null),
+  new Promise(r=>setTimeout(()=>r(null),6000))
+ ]);
+ // Probe the winner too: if only the winner's photo is dead, the single
+ // "photo unavailable" card leaks the answer. When the winner is dead we
+ // prefer other dead-photo claims so the placeholder is not unique.
+ // Winner and first batch probe concurrently to avoid a serial wait.
+ const firstBatch=others.slice(0,Math.min(cap,Math.max(need+1,4)));
+ const firstImgsPromise=Promise.all(firstBatch.map(resolveTimed));
+ const winnerImg=await Promise.race([resolveImage(winner).catch(()=>null),
+  new Promise(r=>setTimeout(()=>r(undefined),4000))]);
+ const preferLive=winnerImg!==null;
+ while(ok.length<need&&i<cap&&Date.now()<deadline){
+  const batch=i===0?firstBatch:others.slice(i,Math.min(cap,i+Math.max(need-ok.length+1,4)));
   i+=batch.length;
-  const imgs=await Promise.all(batch.map(c=>resolveImage(c).catch(()=>null)));
-  batch.forEach((c,j)=>(imgs[j]?ok:rest).push(c));
+  const imgs=i===batch.length?await firstImgsPromise:await Promise.all(batch.map(resolveTimed));
+  batch.forEach((c,j)=>((preferLive?imgs[j]:!imgs[j])?ok:rest).push(c));
  }
  return[...ok,...rest,...others.slice(i)].slice(0,need);
 }
 async function loadBounty(chain,id){
- const key=chain+"/"+id; if(_bountyCache.has(key))return _bountyCache.get(key);
+ const key=chain+"/"+id,hit=_bountyCache.get(key);
+ if(hit&&Date.now()-hit.at<5*60*1000)return hit.p;
  const p=(async()=>{
- const d=await fetchBountyData(chain,id,{retries:5,timeout:15000,throwOnError:true,allowStale:true});
- if(!d.winningClaim)throw new Error("That bounty has no winner yet — pick a finished one.");
- if(!Array.isArray(d.claims)||d.claims.length<2)throw new Error("That bounty has too few claims for a game.");
+ const d=await fetchBountyData(chain,id,{retries:5,timeout:15000,throwOnError:true,allowStale:true,cacheStale:true});
+ if(!d||!d.winningClaim)throw new Error("That bounty has no winner yet — pick a finished one.");
+ d.claims=(Array.isArray(d.claims)?d.claims:[]).filter(c=>c&&c.claimId!=null);
+ if(d.claims.length<2)throw new Error("That bounty has too few claims for a game.");
+ if(!d.title)d.title="poidh bounty #"+id;
  return d;
- })(); _bountyCache.set(key,p);
+ })(); _bountyCache.set(key,{p,at:Date.now()});
  p.catch(()=>_bountyCache.delete(key));
  return p;
 }
@@ -236,8 +277,8 @@ async function prefetchTour(){
  }catch(e){}
 }
 const _conn=navigator.connection;
-if(!(_conn&&(_conn.saveData||/2g/.test(_conn.effectiveType||"")))){
- if("requestIdleCallback" in window)requestIdleCallback(()=>prefetchTour(),{timeout:2500});
+if(!location.search&&!location.hash&&!(_conn&&(_conn.saveData||/2g/.test(_conn.effectiveType||"")))){
+ if("requestIdleCallback" in window)requestIdleCallback(()=>prefetchTour(),{timeout:1200});
  else setTimeout(prefetchTour,800);
 }
 function updateScore(){
@@ -246,10 +287,13 @@ function updateScore(){
  $("sBotSub").textContent=game&&game.played?`${game.bot} / ${game.played} correct`:"200k on L1";
  $("sIss").textContent=game&&game.played?game.played:"—";
  $("prog").style.width=game?Math.min(100,game.played/game.total*100)+"%":"0%";
- try{localStorage.setItem("gtw-best-streak",Math.max(game?game.best:0,+(localStorage.getItem("gtw-best-streak")||0)))}catch(e){}
+ try{localStorage.setItem("gtw-best-streak",Math.max(game?game.best:0,parseInt(localStorage.getItem("gtw-best-streak"),10)||0))}catch(e){}
 }
-function lifetime(){try{return JSON.parse(localStorage.getItem("gtw-lifetime")||"{\"played\":0,\"you\":0,\"bot\":0}")}catch(e){return{played:0,you:0,bot:0}}}
-function renderLifetime(){const L=lifetime();const el=$("lifetime");if(el)el.textContent=L.played?`📊 Lifetime accuracy on this device: You ${L.you}/${L.played} (${Math.round(L.you/L.played*100)}%) · ChatEVM ${L.bot}/${L.played} (${Math.round(L.bot/L.played*100)}%)`:""}
+function lifetime(){try{const L=JSON.parse(localStorage.getItem("gtw-lifetime")||"{}");
+ const n=v=>Number.isInteger(v)&&v>=0?v:0;
+ const played=n(L.played);return{played,you:Math.min(n(L.you),played),bot:Math.min(n(L.bot),played)}}catch(e){return{played:0,you:0,bot:0}}}
+function renderLifetime(){const L=lifetime();const el=$("lifetime");const best=Math.max(0,parseInt(localStorage.getItem("gtw-best-streak"),10)||0);
+ if(el)el.textContent=L.played?`📊 Lifetime accuracy on this device: You ${L.you}/${L.played} (${Math.round(L.you/L.played*100)}%) · ChatEVM ${L.bot}/${L.played} (${Math.round(L.bot/L.played*100)}%)${best?" · best streak 🔥 "+best:""}`:""}
 const SAVE_KEY="gtw-saved-match-v1";
 function saveMatch(){
  try{
@@ -260,9 +304,15 @@ function saveMatch(){
 function savedMatch(){
  try{
   const s=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");
-  const ok=s&&s.v===1&&Array.isArray(s.list)&&s.list.length&&s.list.every(x=>Array.isArray(x)&&["base","arbitrum","mainnet"].includes(x[0])&&Number.isFinite(+x[1])&&+x[1]>0)&&Number.isInteger(s.total)&&s.total>=1&&s.total<=10&&Number.isInteger(s.idx)&&s.idx>=0&&s.idx<s.total&&Number.isInteger(s.played)&&s.played>=0&&s.played<s.total&&["4","6","8"].includes(String(s.diff))&&Date.now()-(+s.savedAt||0)<7*24*60*60*1000;
+  const int=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
+  const age=Date.now()-(+s?.savedAt||0);
+  const ok=s&&s.v===1&&Array.isArray(s.list)&&s.list.length>=1&&s.list.every(x=>Array.isArray(x)&&["base","arbitrum","mainnet"].includes(x[0])&&Number.isInteger(x[1])&&x[1]>0)
+   &&int(s.total,1,10)&&s.list.length>=s.total&&int(s.idx,0,s.total-1)&&int(s.played,0,s.total-1)&&s.played<=s.idx
+   &&int(s.you,0,s.played)&&int(s.bot,0,s.played)&&int(s.streak,0,s.played)&&int(s.best,0,s.played)
+   &&["4","6","8"].includes(String(s.diff))&&age>=-60000&&age<7*24*60*60*1000
+   &&(s.target==null||int(s.target,0,s.total))&&(s.targetBot==null||int(s.targetBot,0,s.total));
   if(!ok){if(s)localStorage.removeItem(SAVE_KEY);return null}
-  return{...s,diff:String(s.diff),list:s.list.map(x=>[x[0],+x[1]]),you:+s.you||0,bot:+s.bot||0,streak:+s.streak||0,best:+s.best||0,history:Array.isArray(s.history)?s.history:[]};
+  return{...s,diff:String(s.diff),list:s.list.map(x=>[x[0],x[1]]),history:Array.isArray(s.history)?s.history.slice(0,s.played):[]};
  }catch(e){return null}
 }
 function renderResume(){
@@ -278,17 +328,46 @@ async function resumeMatch(){
  await startGame(s.list,s.total,s.label||"resumed match",s.seedCards,{seed:s.seed,target:s.target??null,targetBot:s.targetBot??null,state:s});
 }
 function matchSeed(){return Math.random().toString(36).slice(2,10)}
+const reducedMotion=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+function scrollGameIfNeeded(){
+ const g=$("game");if(!g||g.hidden)return;
+ const r=g.getBoundingClientRect();
+ if(r.top<0||r.top>innerHeight*.65)g.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});
+}
+function goHome(){
+ // Universal exit for every flow: game, Lab, dare, manga, forge and
+ // challenge links. An unfinished match is autosaved first so Resume
+ // still works; drafts in the Lab are intentionally left untouched.
+ roundToken++;
+ if(game&&game.played<game.total)saveMatch();
+ game=null;
+ $("game").hidden=true;
+ $("setup").hidden=false;
+ updateScore();renderLifetime();renderResume();
+ document.querySelectorAll("details.panel").forEach(d=>{d.open=false});
+ try{history.replaceState(null,"",location.pathname)}catch(e){}
+ window.scrollTo({top:0,behavior:reducedMotion()?"auto":"smooth"});
+ const tour=$("tour");if(tour)setTimeout(()=>tour.focus({preventScroll:true}),reducedMotion()?0:350);
+}
+function bindHomeButtons(root=document){
+ root.querySelectorAll("[data-home],#homeFab,#gameHome").forEach(btn=>{
+  if(btn.dataset.homeBound)return;
+  btn.dataset.homeBound="1";
+  btn.addEventListener("click",goHome);
+ });
+}
+bindHomeButtons();
 async function startGame(list,total,label,seedCards,opts={}){
- game={list,total,idx:0,you:0,bot:0,played:0,streak:0,best:0,label,seedCards:seedCards||opts.seed||matchSeed(),seed:opts.seed||seedCards||null,target:opts.target??null,targetBot:opts.targetBot??null,history:[]};
+ game={list,total,idx:0,you:0,bot:0,played:0,streak:0,best:0,label,seedCards:seedCards||opts.seed||matchSeed(),seed:opts.seed||seedCards||null,target:opts.target??null,targetBot:opts.targetBot??null,history:[],failed:new Set(),critic:null,duels:[]};
  if(!game.seed)game.seed=game.seedCards;
  if(opts.state)Object.assign(game,{idx:opts.state.idx,you:opts.state.you,bot:opts.state.bot,played:opts.state.played,streak:opts.state.streak,best:opts.state.best,history:opts.state.history||[]});
- $("setup").hidden=true;$("game").hidden=false;updateScore();saveMatch();
+ $("setup").hidden=true;$("game").hidden=false;updateScore();saveMatch();scrollGameIfNeeded();
  await nextRound();
 }
 async function nextRound(){
  const token=++roundToken;
- $("next").hidden=true;$("share").hidden=true;$("copylink").hidden=true;$("challenge").hidden=true;$("forge").hidden=true;$("critic").hidden=true;$("reveal").innerHTML="";
- const cb=$("challengeBanner");if(game.target!==null){cb.hidden=false;cb.textContent=`⚔️ Challenge match: beat ${game.target}/${game.total} correct (ChatEVM scored ${game.targetBot??"?"}/${game.total} in this exact match). Same bounties, same cards, same duels.`}else cb.hidden=true;
+ $("next").hidden=true;$("share").hidden=true;$("copylink").hidden=true;$("challenge").hidden=true;$("forge").hidden=true;$("critic").hidden=true;$("reveal").innerHTML="";game.critic=null;game.duels=[];
+ const cb=$("challengeBanner");if(game.target!==null){cb.hidden=false;cb.textContent=`⚔️ Challenge match: beat ${game.target}/${game.total} correct (ChatEVM scored ${game.targetBot??"?"}/${game.total} in this exact match). Same bounties and same deterministic duels; cards are re-dealt from the same seed (photo probing can vary).`}else cb.hidden=true;
  if(game.idx>=game.total||game.idx>=game.list.length){return finish()}
  let[chain,id]=game.list[game.idx];
  $("roundMeta").textContent=`Round ${game.idx+1} of ${game.total} · ${game.label} · streak 🔥 ${game.streak}`;
@@ -300,13 +379,13 @@ async function nextRound(){
    if(token!==roundToken)return;
    // The match list holds the whole pool; spares are entries beyond the
    // rounds being played (or pool entries not in a custom list).
-   let spareIdx=game.list.findIndex((x,j)=>j>=game.total&&j!==game.idx);
+   game.failed.add(chain+"/"+id);
+   let spareIdx=game.list.findIndex((x,j)=>j>=game.total&&j!==game.idx&&!game.failed.has(x[0]+"/"+x[1]));
    let spare=spareIdx>=0?game.list[spareIdx]:null;
-   if(!spare){const used=new Set(game.list.map(x=>x[0]+"/"+x[1]));spare=POOL.find(x=>!used.has(x[0]+"/"+x[1]))||null}
+   if(!spare){const used=new Set(game.list.map(x=>x[0]+"/"+x[1]));spare=POOL.find(x=>!used.has(x[0]+"/"+x[1])&&!game.failed.has(x[0]+"/"+x[1]))||null}
    if(!spare||swaps>=6){$("bTitle").textContent="⚠️ "+e.message;$("prompt").textContent="That bounty could not be loaded. Skip to the next round.";$("next").hidden=false;$("next").textContent="Skip →";game.idx++;saveMatch();return}
    swaps++;
-   if(spareIdx>=0){game.list[spareIdx]=game.list[game.idx];game.list[game.idx]=spare}
-   else game.list[game.idx]=spare;
+   game.list[game.idx]=spare; // failed bounty leaves the list; never ping-pong back
    [chain,id]=spare;
    $("bTitle").textContent="Loading bounty… (swapped in a fresh one after a fetch failure)";
    saveMatch();
@@ -319,7 +398,9 @@ async function nextRound(){
  const others=shuffle(d.claims.filter(c=>c.claimId!==winner.claimId),rng);
  const n=Math.min(+$("diff").value,d.claims.length);
  $("bTitle").textContent=d.title;$("prompt").textContent="⏳ Dealing cards with live photos…";
- const picked=await selectCards(d,winner,others,n);
+ let picked;
+ try{picked=await selectCards(d,winner,others,n)}
+ catch(e){if(token!==roundToken)return;$("bTitle").textContent="⚠️ Could not deal this round: "+e.message;$("prompt").textContent="Skip to the next round.";$("next").hidden=false;$("next").textContent="Skip →";game.idx++;saveMatch();return}
  if(token!==roundToken)return;
  const cards=shuffle([winner,...picked],rng);
  // Preload the full photos (probe only checked 1KB) so cards do not deal
@@ -327,21 +408,22 @@ async function nextRound(){
  await Promise.race([
   Promise.all(cards.map(async c=>{const u=await resolveImage(c).catch(()=>null);if(!u)return;
    await new Promise(res=>{const im=new Image();im.referrerPolicy="no-referrer";im.onload=im.onerror=()=>res();im.src=u;if(im.decode)im.decode().then(res,res)})})),
-  new Promise(r=>setTimeout(r,7000))]);
+  new Promise(r=>setTimeout(r,2500))]);
  if(token!==roundToken)return;
  game.cards=cards;game.winner=winner;game.picked=null;game.duels=[];
  $("bTitle").textContent=d.title;
  const prizeEth=Number(d.amount)/1e18;
  $("bMeta").textContent=`${d._staleAt?"⚠️ poidh fetch failed, last good copy · ":""}${chain} bounty #${id} · ${d.claims.length} claims · prize ${Number.isFinite(prizeEth)?prizeEth.toFixed(prizeEth<0.001?6:4)+" ETH":"—"}${Number(d.priceUsd)>0?" (~$"+Number(d.priceUsd).toFixed(2)+")":""} · winner hidden until you pick`;
- $("prompt").textContent="👉 Which claim did the issuer actually pay?";saveMatch();
- $("cards").innerHTML=cards.map((c,i)=>`<button class="claim" data-i="${i}">
-   <div class="ph" id="ph${i}">⏳ loading photo…</div>
-   <div class="body"><h3>${escapeHtml(displayTitle(c))}</h3><p>${escapeHtml(cleanText(c.description).slice(0,220))}</p><div class="tags"></div></div></button>`).join("");
+ $("prompt").textContent="👉 Which claim did the issuer actually pay? (tap a card, or press 1–"+cards.length+")";saveMatch();
+ $("cards").innerHTML=cards.map((c,i)=>`<button class="claim" data-i="${i}" aria-label="Pick claim ${i+1}: ${escapeHtml(displayTitle(c))}">
+   <span class="ph" id="ph${i}">⏳ loading photo…</span>
+   <span class="body"><span class="claim-title">${escapeHtml(displayTitle(c))}</span><span class="claim-desc">${escapeHtml(cleanText(c.description).slice(0,220))}</span><span class="tags"></span></span></button>`).join("");
+ scrollGameIfNeeded();
  document.querySelectorAll(".claim").forEach(el=>el.onclick=()=>pick(+el.dataset.i));
  cards.forEach(async(c,i)=>{
    const img=await resolveImage(c);if(token!==roundToken)return;
    const ph=$("ph"+i);if(!ph||!ph.isConnected)return;
-   if(img){const im=document.createElement("img");im.decoding="async";im.loading="eager";im.referrerPolicy="no-referrer";im.alt=displayTitle(c);
+   if(img){const im=document.createElement("img");im.decoding="async";im.loading="eager";im.referrerPolicy="no-referrer";im.alt="";im.setAttribute("aria-hidden","true");
     const cands=imageCandidates(img);let ci=0;
     im.onload=()=>{if(ph.isConnected)ph.replaceWith(im)};
     im.onerror=()=>{ci++;if(ci<cands.length)im.src=cands[ci];else if(ph.isConnected)ph.textContent="🖼️ photo unavailable"};
@@ -349,8 +431,9 @@ async function nextRound(){
    else ph.textContent="🖼️ photo unavailable";
  });
 }
-function celebrate(){try{if(navigator.vibrate)navigator.vibrate([40,60,40])}catch(e){}
+function celebrate(){
  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ try{if(navigator.vibrate)navigator.vibrate([40,60,40])}catch(e){}
  const box=document.createElement("div");box.className="confetti";box.setAttribute("aria-hidden","true");
  const cols=["#ffd166","#6ee7b7","#c4b5fd","#f2f4ff"];
  for(let k=0;k<70;k++){const i=document.createElement("i");i.style.left=Math.random()*100+"vw";i.style.background=cols[k%4];i.style.animationDelay=(Math.random()*.35)+"s";i.style.transform=`rotate(${Math.random()*360}deg)`;box.appendChild(i)}
@@ -363,7 +446,8 @@ async function pick(i){
  document.querySelectorAll(".claim").forEach((el,j)=>{el.disabled=true;if(j===i)el.classList.add("picked")});
  // Disabling the focused card can make mobile browsers jump to the top.
  requestAnimationFrame(()=>{if(Math.abs(window.scrollY-scrollBeforePick)>2)window.scrollTo(0,scrollBeforePick)});
- $("reveal").innerHTML=`<p class="big">⚔️ ChatEVM knockout bracket</p><p class="meta">Each duel is a free eth_call to the model on Ethereum L1 (~9M gas simulated, $0 paid). Its own words pick the winner of each duel.</p><div id="duels"></div>`;
+ $("reveal").innerHTML=`<p class="big">⚔️ ChatEVM knockout bracket</p><p class="meta">Each duel is a free eth_call to the model on Ethereum L1 (simulated, $0 paid). Its own words pick the winner of each duel.</p><div id="duels"></div>`;
+ $("reveal").scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});
  let alive=game.cards.map((c,j)=>({c,j})),duels=[];
  const bracketT0=performance.now();
  try{
@@ -373,9 +457,18 @@ async function pick(i){
     if(k+1>=alive.length){bye.push(alive[k]);continue}
     pairs.push([alive[k],alive[k+1]]);
    }
+   if(alive.length===3){
+    // 6-card bracket: 3 winners, one gets a bye to the final. Pick the bye
+    // by match seed instead of always favouring the last pair's winner.
+    const rot=parseInt((await sha256hex(game.seedCards+":"+id+":bye")).slice(0,2),16)%3;
+    bye.length=0;bye.push(alive[rot]);
+    const rest=alive.filter((_,j)=>j!==rot);pairs.length=0;pairs.push([rest[0],rest[1]]);
+   }
    const pinned=await fetchBlockInfo();
    $("duels").innerHTML=duels.map((x,m)=>duelHtml(x,m)).join("")+`<p class="meta">⚡ ${pairs.length} duel${pairs.length>1?"s":""} running in parallel on L1 block ${pinned.block}…</p>`;
-   const results=await Promise.all(pairs.map(([A,B])=>duel(chain,id,A.c,B.c,pinned)));
+   const duelRetry=async(A,B)=>{try{return await duel(chain,id,A.c,B.c,pinned)}
+    catch(e){if(e.revert)throw e;await new Promise(r=>setTimeout(r,1200));return duel(chain,id,A.c,B.c,pinned)}};
+   const results=await Promise.all(pairs.map(([A,B])=>duelRetry(A,B)));
    const next=[];
    results.forEach((dv,k)=>{
     const[A,B]=pairs[k];
@@ -416,8 +509,10 @@ async function pick(i){
  <p class="meta">Bracket finished in ${game.bracketMs?game.bracketMs+"ms":"—"} (duels parallel per level, one pinned L1 block each). Issuer paid: <b>${escapeHtml(displayTitle(game.winner))}</b> · ChatEVM champion: <b>${escapeHtml(displayTitle(game.cards[botIdx]))}</b> · <a href="${escapeHtml(poidhUrl)}" target="_blank" rel="noopener">view bounty on poidh ↗</a></p>
  <p class="meta" id="onchainVerify">⛓️ Verifying the winner directly in the PoidhV3 contract…</p>`);
  verifyWinnerOnChain(chain,d).then(v=>{if(token!==roundToken)return;const el=$("onchainVerify");if(!el)return;
-  el.innerHTML=v?`⛓️ Winner verified <b>on-chain</b>: PoidhV3 <code>${POIDHV3}</code> bounties(${d.onChainId}).claimer = <code>${v.claimer}</code> ${v.match?"✅ matches the paid winner":""} (read live via ${escapeHtml(v.rpc)}, not just poidh /data)`
-  :`⛓️ On-chain check unavailable for this chain right now — winner shown from poidh public data.`});
+  el.innerHTML=v?(v.match
+   ?`⛓️ Winner verified <b>on-chain</b>: PoidhV3 <code>${POIDHV3}</code> bounties(${escapeHtml(d.onChainId)}).claimer = <code>${escapeHtml(v.claimer)}</code> ✅ matches the paid winner (read live via ${escapeHtml(v.rpc)}, not just poidh /data)`
+   :`⚠️ On-chain check <b>mismatch</b>: PoidhV3 bounties(${escapeHtml(d.onChainId)}).claimer = <code>${escapeHtml(v.claimer)}</code> does not match the winner poidh data shows. Treat the reveal as unverified.`)
+  :`⛓️ On-chain check unavailable right now — winner shown from poidh public data, not verified.`});
  $("next").hidden=false;$("next").textContent=game.idx>=game.total?"See final score →":"Next round →";
  $("share").hidden=false;$("copylink").hidden=false;$("challenge").hidden=false;$("forge").hidden=false;$("critic").hidden=false;
  if(youRight)celebrate();/* Keep the player where they are: no forced scroll jump after reveal. */
@@ -488,18 +583,25 @@ function finish(){
  $("bTitle").textContent=!game.played?"No rounds completed":game.you>game.bot?"🏆 You out-guessed the onchain brain!":game.you===game.bot?"🤝 Dead heat with 200,000 parameters.":"🤖 ChatEVM wins this time. Rematch?";
  $("bMeta").textContent="";const L=lifetime();$("prompt").textContent=game.played?`Final: You ${game.you}/${game.played} · ChatEVM ${game.bot}/${game.played} · best streak 🔥 ${game.best}.${vsTarget} Lifetime: You ${L.you}/${L.played} vs ChatEVM ${L.bot}/${L.played}.`:"Those bounties could not be loaded. Try the judge tour or another bounty id.";
  $("cards").innerHTML="";$("reveal").innerHTML="";
- $("next").hidden=false;$("next").textContent="↻ Play again";$("share").hidden=false;$("challenge").hidden=false;$("forge").hidden=false;$("critic").hidden=false;$("copylink").hidden=true;
- if(game.you>game.bot)celebrate();$("next").onclick=()=>location.reload();
+ $("next").hidden=false;$("next").textContent="↻ Play again";$("share").hidden=!$game.played;$("challenge").hidden=!$game.played;$("forge").hidden=!$game.played;$("critic").hidden=!$game.played;$("copylink").hidden=true;
+ if(game.you>game.bot)celebrate();$("next").onclick=()=>{location.href=location.pathname};
 }
 $("next").onclick=()=>nextRound();
-$("start").onclick=()=>{const seed=matchSeed();startGame(shuffle(POOL,seededRand("match-"+seed)),+$("rounds").value,"challenge match "+seed,"match-"+seed,{seed})};
-$("tour").onclick=()=>{$("diff").value="4";startGame([["base",1565]],1,"60-second judge tour","tour-1565",{seed:"tour-1565"});setTimeout(()=>$("game").scrollIntoView({behavior:"smooth"}),300)};
-$("daily").onclick=()=>{const day=new Date().toISOString().slice(0,10);const rng=seededRand("daily-"+day);$("diff").value="6";startGame(shuffle(POOL,rng),5,"daily "+day,"daily-"+day,{seed:"daily-"+day})};
+$("start").onclick=()=>{const seed=matchSeed();startGame(shuffle(POOL,seededRand("match-"+seed)),+$("rounds").value,"match "+seed,"match-"+seed,{seed})};
+$("tour").onclick=()=>{$("diff").value="4";startGame([["base",1565]],1,"60-second judge tour","tour-1565",{seed:"tour-1565"});setTimeout(()=>scrollGameIfNeeded(),300)};
+$("daily").onclick=()=>{const day=new Date().toISOString().slice(0,10);const rng=seededRand("daily-"+day);$("diff").value="6";startGame(shuffle(POOL,rng),5,"daily "+day+" (UTC)","daily-"+day,{seed:"daily-"+day})};
 $("resume").onclick=()=>resumeMatch();
 $("discardSave").onclick=()=>{clearSavedMatch();$("setupMsg").textContent="Saved match discarded."};
+let customSeq=0;
 $("custom").onclick=async()=>{const id=+$("bid").value;if(!Number.isInteger(id)||id<=0){$("setupMsg").textContent="Enter a valid bounty id (a whole number above 0).";return}
- $("setupMsg").textContent="Checking bounty…";
- try{await loadBounty($("chain").value,id);startGame([[$("chain").value,id]],1,"custom bounty","custom-"+$("chain").value+"-"+id,{seed:"custom-"+$("chain").value+"-"+id})}catch(e){$("setupMsg").textContent="⚠️ "+e.message}};
+ const chain=$("chain").value,seq=++customSeq,tokenAtClick=roundToken;
+ $("setupMsg").textContent="Checking bounty…";$("custom").disabled=true;
+ try{await loadBounty(chain,id);
+  if(seq!==customSeq||tokenAtClick!==roundToken||game){$("setupMsg").textContent="Custom bounty ready, but another game already started — finish it or reload to play the custom one.";return}
+  startGame([[chain,id]],1,"custom bounty","custom-"+chain+"-"+id,{seed:"custom-"+chain+"-"+id})}
+ catch(e){if(seq===customSeq)$("setupMsg").textContent="⚠️ "+e.message}
+ finally{if(seq===customSeq)$("custom").disabled=false}};
+$("bid").addEventListener("keydown",e=>{if(e.key==="Enter")$("custom").click()});
 $("copylink").onclick=async()=>{
  const{chain,id}=game.current;
  const url=location.origin+location.pathname+`?chain=${chain}&id=${id}&diff=${$("diff").value}&cards=${encodeURIComponent(game.seedCards)}`;
@@ -512,8 +614,9 @@ $("challenge").onclick=async()=>{
  u.searchParams.set("cards",game.seedCards);
  u.searchParams.set("diff",$("diff").value);u.searchParams.set("target",game.you);u.searchParams.set("bot",game.bot);
  if(game.list.length===1){u.searchParams.set("chain",game.list[0][0]);u.searchParams.set("id",game.list[0][1])}
+ else u.searchParams.set("list",game.list.slice(0,Math.max(1,game.played||game.total)).map(x=>x[0]+":"+x[1]).join(","));
  const url=u.toString();
- const text=`⚔️ Guess the Winner challenge: I scored ${game.you}/${game.played} vs ChatEVM ${game.bot}/${game.played}. Same bounties, same cards, same onchain duels — beat me:`;
+ const text=`⚔️ Guess the Winner challenge: I scored ${game.you}/${game.played} vs ChatEVM ${game.bot}/${game.played}. Same bounties and deterministic onchain duels — beat me:`;
  try{
   if(navigator.share){await navigator.share({title:"Guess the Winner challenge",text,url});$("challenge").textContent="✅ Challenge shared"}
   else{await navigator.clipboard.writeText(text+" "+url);$("challenge").textContent="✅ Challenge link copied"}
@@ -571,8 +674,8 @@ function abiEncodeStringPair(selector,a,b){
  return selector+(64).toString(16).padStart(64,"0")+(64+ea.length/2).toString(16).padStart(64,"0")+ea+eb;
 }
 function parseEthWei(v){
- const m=String(v).trim().match(/^(\d+)(?:\.(\d{1,18}))?$/); if(!m)return null;
- return BigInt(m[1])*10n**18n+BigInt((m[2]||"").padEnd(18,"0")||"0");
+ const m=String(v).trim().match(/^(?:(\d+)(?:\.(\d{1,18}))?|\.(\d{1,18}))$/); if(!m)return null;
+ return BigInt(m[1]||"0")*10n**18n+BigInt((m[2]||m[3]||"").padEnd(18,"0")||"0");
 }
 async function baseRpc(method,params){
  let last;
@@ -599,27 +702,32 @@ $("forge").onclick=()=>{
  const theme=champ?displayTitle(champ):"the onchain brain";
  const word=game.duels&&game.duels.length?(game.duels[game.duels.length-1].winner.claimId===game.duels[game.duels.length-1].a.claimId?game.duels[game.duels.length-1].wa:game.duels[game.duels.length-1].wb):"rematch";
  const title=`Rematch: beat "${word}" — photo proof or it didn't happen`;
- const desc=`Forged from a Guess the Winner match (You ${game.you}/${game.played} vs ChatEVM ${game.bot}/${game.played}). ChatEVM's champion theme was "${theme}" and the issuer had paid a different claim. Now do it for real: post an original photo on the theme "${word}", taken by you, no AI, no downloads. Most original photo wins. One claim per person.`;
+ const lastH=game.history[game.history.length-1];
+ const agreed=lastH&&lastH.bot===lastH.winner;
+ const desc=`Forged from a Guess the Winner match (You ${game.you}/${game.played} vs ChatEVM ${game.bot}/${game.played}). ChatEVM's champion theme was "${theme}" and ${agreed?"the issuer had paid that very claim":"the issuer had paid a different claim"}. Now do it for real: post an original photo on the theme "${word}", taken by you, no AI, no downloads. Most original photo wins. One claim per person.`;
  const draft=title+"\n\n"+desc;
  let box=$("forgeBox");
  if(!box){box=document.createElement("div");box.id="forgeBox";box.className="verdict";$("reveal").appendChild(box)}
  box.innerHTML=`⚒️ <b>Rematch Forge</b> — post this rematch as a real poidh bounty on Base\n\n<b>${escapeHtml(title)}</b>\n\n${escapeHtml(desc)}\n\n<label class="meta">Prize (ETH on Base, PoidhV3 minimum 0.001): <input id="forgeAmt" value="0.001" size="8" inputmode="decimal"></label>\n<button class="ghost" style="padding:4px 12px" id="forgeDry">Dry-run exact tx on Base</button> <button class="ghost" style="padding:4px 12px" id="forgeCast">Copy cast send</button> <button class="ghost" style="padding:4px 12px" id="forgeSend">Send with my wallet</button> <button class="ghost" style="padding:4px 12px" id="forgeCopy">Copy draft</button> <a href="https://poidh.xyz/base/bounty/create" target="_blank" rel="noopener">Open poidh create ↗</a>\n<span class="meta" id="forgeStatus">Preview: createSoloBounty(title, description) payable to PoidhV3 ${POIDHV3} on Base. Dry-run is a free eth_call simulation — nothing is signed or sent unless you click Send and confirm in your own wallet.</span>`;
- box.scrollIntoView({behavior:"smooth",block:"center"});
- const forgeTx=()=>{const wei=parseEthWei($("forgeAmt").value);if(wei===null||wei<=0n)return null;
+ box.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"center"});
+ const forgeTx=()=>{const wei=parseEthWei($("forgeAmt").value);if(wei===null||wei<1000000000000000n)return null;
   return{wei,data:abiEncodeStringPair("0xd4ea4227",title,desc)}};
  $("forgeDry").onclick=async()=>{
   const tx=forgeTx(),st=$("forgeStatus");
   if(!tx){st.textContent="⚠️ Enter a valid ETH amount (minimum 0.001).";return}
   st.textContent="Simulating exact transaction on Base…";
   try{
-   const sim=await baseRpc("eth_call",[{from:"0x0000000000000000000000000000000000000001",to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)},"latest"]);
-   let gas="";try{const g=await baseRpc("eth_estimateGas",[{from:"0x0000000000000000000000000000000000000001",to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)}]);gas=", estimated gas "+parseInt(g.result,16).toLocaleString()}catch(e){}
+   const from="0x000000000000000000000000000000000000dEaD";
+   const call={from,to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)};
+   const override={[from]:{balance:"0x"+(tx.wei+1000000000000000000n).toString(16)}};
+   const sim=await baseRpc("eth_call",[call,"latest",override]);
+   let gas="";try{const g=await baseRpc("eth_estimateGas",[call,"latest",override]);gas=", estimated gas "+parseInt(g.result,16).toLocaleString()}catch(e){}
    st.textContent=`✅ Dry-run passed on Base via ${sim.rpc}: createSoloBounty with ${$("forgeAmt").value} ETH would succeed${gas}. Nothing sent yet.`;
   }catch(e){st.textContent="⚠️ Dry-run reverted: "+e.message+" (below the 0.001 ETH minimum this is expected — raise the prize and retry.)"}
  };
  $("forgeCast").onclick=async()=>{
   const tx=forgeTx();if(!tx){$("forgeStatus").textContent="⚠️ Enter a valid ETH amount first.";return}
-  const cmd=`cast send ${POIDHV3} ${tx.data} --value ${$("forgeAmt").value}ether --rpc-url https://base.publicnode.com`;
+  const cmd=`cast send ${POIDHV3} ${tx.data} --value ${$("forgeAmt").value.trim()}ether --rpc-url https://base.publicnode.com`;
   try{await navigator.clipboard.writeText(cmd);$("forgeStatus").textContent="✅ cast send copied — it sends only when you run it with your own key."}
   catch(e){prompt("Copy this cast send command:",cmd)}
  };
@@ -628,12 +736,18 @@ $("forge").onclick=()=>{
   if(!tx){st.textContent="⚠️ Enter a valid ETH amount (minimum 0.001).";return}
   if(!window.ethereum){st.textContent="⚠️ No wallet found in this browser — use Copy cast send or Open poidh create instead.";return}
   try{
-   st.textContent="Waiting for your wallet… check the preview there: Base, PoidhV3, "+$("forgeAmt").value+" ETH prize.";
+   st.textContent="Dry-running the exact rematch transaction on Base before opening your wallet…";
+   const from="0x000000000000000000000000000000000000dEaD";
+   await baseRpc("eth_call",[{from,to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)},"latest",{[from]:{balance:"0x"+(tx.wei+1000000000000000000n).toString(16)}}]);
+   st.textContent="Waiting for your wallet… check the preview there: Base, PoidhV3, "+$("forgeAmt").value.trim()+" ETH prize.";
    const accounts=await window.ethereum.request({method:"eth_requestAccounts"});
    try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]})}catch(e){if(e.code!==4902)throw e;
-    await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0x2105",chainName:"Base",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://base.publicnode.com"],blockExplorerUrls:["https://basescan.org"]}]})}
+    await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0x2105",chainName:"Base",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://base.publicnode.com"],blockExplorerUrls:["https://basescan.org"]}]});
+    await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]})}
+   const chainNow=await window.ethereum.request({method:"eth_chainId"});
+   if(chainNow!=="0x2105")throw new Error("wallet is not on Base (chain "+chainNow+") — nothing was sent");
    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:POIDHV3,data:tx.data,value:"0x"+tx.wei.toString(16)}]});
-   st.innerHTML=`✅ Rematch bounty sent: <a href="https://basescan.org/tx/${hash}" target="_blank" rel="noopener">${hash}</a>`;
+   st.innerHTML=`✅ Rematch bounty sent: <a href="https://basescan.org/tx/${escapeHtml(hash)}" target="_blank" rel="noopener">${escapeHtml(hash)}</a>`;
   }catch(e){st.textContent="⚠️ Wallet: "+(e.message||e)}
  };
  $("forgeCopy").onclick=async()=>{try{await navigator.clipboard.writeText(draft);$("forgeCopy").textContent="✅ Draft copied"}catch(e){prompt("Copy this bounty draft:",draft)}};
@@ -686,12 +800,26 @@ function readBountyStale(chain,id){
 }
 function writeBountyStale(chain,id,d){
  try{const copy={...d};delete copy._staleAt;
-  localStorage.setItem(bountyCacheKey(chain,id),JSON.stringify({at:Date.now(),data:copy}))}catch(e){}
+  localStorage.setItem(bountyCacheKey(chain,id),JSON.stringify({at:Date.now(),data:copy}));
+  // Cap the stale cache so hunt/board scans cannot evict the saved match.
+  const keys=Object.keys(localStorage).filter(k=>k.startsWith("gtw-bounty-"));
+  if(keys.length>8){keys.sort((a,b)=>{try{return(JSON.parse(localStorage.getItem(a)).at||0)-(JSON.parse(localStorage.getItem(b)).at||0)}catch(e){return 0}});
+   keys.slice(0,keys.length-8).forEach(k=>localStorage.removeItem(k));}
+ }catch(e){}
 }
 async function fetchBountyData(chain,id,opts={}){
  chain=normalizePoidhChain(chain);
  const key=chain+"/"+id;
- if(_bountyInflight.has(key))return _bountyInflight.get(key);
+ if(_bountyInflight.has(key)){
+  // Another caller is already fetching this bounty with its own options.
+  // Share its result, but honour this caller's error contract: a caller
+  // that needs throw/allowStale retries fresh instead of inheriting null.
+  try{const shared=await _bountyInflight.get(key);
+   if(shared)return shared;
+   if(!opts.throwOnError&&!opts.allowStale)return null;
+  }catch(e){if(!opts.throwOnError)return null}
+  if(_bountyInflight.has(key))_bountyInflight.delete(key);
+ }
  const p=(async()=>{
   const retries=opts.retries??1, timeout=opts.timeout??12000;
   const hosts=["https://poidh.xyz","https://www.poidh.xyz"];
@@ -704,7 +832,7 @@ async function fetchBountyData(chain,id,opts={}){
     if(!r.ok)throw new Error("poidh returned HTTP "+r.status);
     const d=await r.json();
     if(!d||d.id==null||!Array.isArray(d.claims))throw new Error("poidh returned incomplete bounty data");
-    writeBountyStale(chain,id,d);
+    if(opts.cacheStale)writeBountyStale(chain,id,d);
     return d;
    }catch(e){
     last=e;
@@ -741,6 +869,7 @@ $("huntBtn").onclick=async()=>{
  btn.disabled=true;out.innerHTML="";$("huntMeta").textContent="discovering latest Base bounty id live…";
  try{
   let latest=1601;
+  if(typeof bountyCounterBase==="function"){try{latest=Math.max(latest,(await bountyCounterBase())+986-1)}catch(e){}}
   for(let probe=0;probe<200;probe++){const nxt=await fetchBountyData("base",latest+1);if(!nxt)break;latest++}
   $("huntMeta").textContent=`latest Base #${latest} · scanning newest bounties…`;
   let open=[],scannedTo=latest;
@@ -754,7 +883,7 @@ $("huntBtn").onclick=async()=>{
   const ranked=open.map(d=>({d,score:huntScore(d,skill)})).sort((a,b)=>b.score-a.score);
   let html=`<div class="verdict">🧭 Next-bounty hunter (formula printed, nothing hidden): score = prize USD / (1 + claims) + min(2, skill keyword hits) × 0.5. Latest id #${latest} discovered live, range never hardcoded.\n`;
   if(!ranked.length)html+=`No open bounties found in the scanned range right now.\n`;
-  ranked.slice(0,4).forEach((x,i)=>{html+=`\n${i+1}. <a href="https://poidh.xyz/base/bounty/${x.d.id}" target="_blank" rel="noopener">#${x.d.id} ${escapeHtml(cleanText(x.d.title).slice(0,70))}</a> · $${bountyUsd(x.d).toFixed(2)} · ${Array.isArray(x.d.claims)?x.d.claims.length:0} claims · score ${x.score.toFixed(2)}`});
+  ranked.slice(0,4).forEach((x,i)=>{html+=`\n${i+1}. <a href="https://poidh.xyz/base/bounty/${x.d.id}" target="_blank" rel="noopener">#${escapeHtml(x.d.id)} ${escapeHtml(cleanText(x.d.title).slice(0,70))}</a> · $${bountyUsd(x.d).toFixed(2)} · ${Array.isArray(x.d.claims)?x.d.claims.length:0} claims · score ${x.score.toFixed(2)}`});
   html+=`</div>`;
   out.innerHTML=html;
   if(ranked.length>=2){
@@ -763,7 +892,7 @@ $("huntBtn").onclick=async()=>{
    const dv=await duel("base","hunt-"+day,{claimId:ranked[0].d.id,title:ranked[0].d.title},{claimId:ranked[1].d.id,title:ranked[1].d.title});
    const champ=ranked.find(x=>x.d.id===dv.winner.claimId).d;
    const pitch=`Pitch starter for poidh #${champ.id} "${cleanText(champ.title).slice(0,80)}": I will do exactly what the brief asks, with original proof only (pics or it didn't happen), and post the evidence publicly. ChatEVM blessing: "${dv.reply}" — https://poidh.xyz/base/bounty/${champ.id}`;
-   out.insertAdjacentHTML("beforeend",`<div class="verdict">⚔️ Hunter duel: “${escapeHtml(dv.prompt)}” → ChatEVM: “${escapeHtml(dv.reply)}” (${escapeHtml(dv.how)})\n🏆 Hunt champion: <a href="https://poidh.xyz/base/bounty/${champ.id}" target="_blank" rel="noopener">#${champ.id} ${escapeHtml(cleanText(champ.title).slice(0,70))}</a> · blessing is the raw reply above, verbatim.\nL1 block ${dv.block} · sealed receipt ${dv.receipt}\n<button class="ghost" style="padding:4px 12px" id="pitchCopy">Copy pitch starter</button> <span class="meta" id="pitchMeta"></span></div>`);
+   out.insertAdjacentHTML("beforeend",`<div class="verdict">⚔️ Hunter duel: “${escapeHtml(dv.prompt)}” → ChatEVM: “${escapeHtml(dv.reply)}” (${escapeHtml(dv.how)})\n🏆 Hunt champion: <a href="https://poidh.xyz/base/bounty/${escapeHtml(champ.id)}" target="_blank" rel="noopener">#${escapeHtml(champ.id)} ${escapeHtml(cleanText(champ.title).slice(0,70))}</a> · blessing is the raw reply above, verbatim.\nL1 block ${dv.block} · sealed receipt ${dv.receipt}\n<button class="ghost" style="padding:4px 12px" id="pitchCopy">Copy pitch starter</button> <span class="meta" id="pitchMeta"></span></div>`);
    $("pitchCopy").onclick=async()=>{try{await navigator.clipboard.writeText(pitch);$("pitchMeta").textContent="✅ copied"}catch(e){prompt("Copy this pitch starter:",pitch)}};
   }
   $("huntMeta").textContent="looking for a forgotten zero-claim bounty to rescue…";
@@ -778,7 +907,7 @@ $("huntBtn").onclick=async()=>{
    const best=rescue.map(d=>({d,dust:dustScore(d)})).sort((a,b)=>b.dust-a.dust)[0];
    const age=Math.round(Math.max(0,(Date.now()/1000-Number(best.d.createdAt||0))/86400));
    const post=`Rescuing a forgotten poidh bounty: #${best.d.id} "${cleanText(best.d.title).slice(0,80)}" — $${bountyUsd(best.d).toFixed(2)}, zero claims, waiting ${age} days. Pics or it didn't happen: https://poidh.xyz/base/bounty/${best.d.id}`;
-   out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 Forgotten-bounty rescue (dust score = age days × prize USD / (claims + 1), formula printed):\n<a href="https://poidh.xyz/base/bounty/${best.d.id}" target="_blank" rel="noopener">#${best.d.id} ${escapeHtml(cleanText(best.d.title).slice(0,70))}</a> · $${bountyUsd(best.d).toFixed(2)} · 0 claims · ${age} days waiting · dust ${best.dust.toFixed(1)}\n<button class="ghost" style="padding:4px 12px" id="rescueCopy">Copy rescue post</button> <span class="meta" id="rescueMeta"></span></div>`);
+   out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 Forgotten-bounty rescue (dust score = age days × prize USD / (claims + 1), formula printed):\n<a href="https://poidh.xyz/base/bounty/${escapeHtml(best.d.id)}" target="_blank" rel="noopener">#${escapeHtml(best.d.id)} ${escapeHtml(cleanText(best.d.title).slice(0,70))}</a> · $${bountyUsd(best.d).toFixed(2)} · 0 claims · ${age} days waiting · dust ${best.dust.toFixed(1)}\n<button class="ghost" style="padding:4px 12px" id="rescueCopy">Copy rescue post</button> <span class="meta" id="rescueMeta"></span></div>`);
    $("rescueCopy").onclick=async()=>{try{await navigator.clipboard.writeText(post);$("rescueMeta").textContent="✅ copied"}catch(e){prompt("Copy this rescue post:",post)}};
   }else{
    out.insertAdjacentHTML("beforeend",`<div class="verdict">🪦 No zero-claim open bounty found in today's rescue sample — the graveyard is, for once, empty. Try again tomorrow (sample reseeds daily).</div>`);
@@ -801,10 +930,12 @@ $("critic").onclick=async()=>{
   for(const [lens,short] of lenses){
    let w=word,prompt=w+" "+short,v=null;
    const seed=await sha256hex(`guess-the-winner-critic:${game.current.chain}:${game.current.id}:${champ.claimId}:${lens}`);
-   for(let attempt=0;attempt<6&&!v;attempt++){
-    try{v=await chatCall(seed,prompt)}
-    catch(e){if(!e.revert||w.length<=3)throw e;w=w.slice(0,-2);prompt=w+" "+short}
-   }
+   try{
+    for(let attempt=0;attempt<6&&!v;attempt++){
+     try{v=await chatCall(seed,prompt)}
+     catch(e){if(!e.revert||w.length<=3)throw e;w=w.slice(0,-2);prompt=w+" "+short}
+    }
+   }catch(e){lines.push(`${lens}: unavailable (${e.message})`);criticData.push({lens,prompt,reply:"⚠️ this lens could not reach L1 — try again",block:"—"});continue}
    lines.push(`${lens}: “${v.reply}” (asked “${prompt}”, L1 block ${v.block})`);
    criticData.push({lens,prompt,reply:v.reply,block:v.block});
   }
@@ -813,7 +944,7 @@ $("critic").onclick=async()=>{
   box.innerHTML=`🎨 <b>ChatEVM art critic</b> on champion “${escapeHtml(displayTitle(champ))}” — 3 lenses, raw replies verbatim, no invented scores:<div class="lenses">${criticData.map(c=>`<div class="lens"><div class="who">${icons[c.lens]||"🎨"} ${escapeHtml(c.lens)}</div><div class="say">“${escapeHtml(c.reply)}”</div><div class="meta">asked “${escapeHtml(c.prompt)}” · L1 block ${c.block}</div></div>`).join("")}</div>`;
  }catch(e){box.textContent="⚠️ "+e.message}
  btn.disabled=false;btn.textContent="🎨 ChatEVM art critic";
- box.scrollIntoView({behavior:"smooth",block:"center"});
+ box.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"center"});
 };
 
 
@@ -828,16 +959,19 @@ $("critic").onclick=async()=>{
  if(reduced||saver){canvas.remove();return}
  const ctx=canvas.getContext("2d");let W=0,H=0,flakes=[],raf=0,last=0;
  function resize(){
-  const dpr=Math.min(2,window.devicePixelRatio||1);
+  const dpr=Math.min(1.5,window.devicePixelRatio||1);
   W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;
   canvas.style.width=W+"px";canvas.style.height=H+"px";ctx.setTransform(dpr,0,0,dpr,0,0);
-  const n=Math.max(45,Math.min(130,Math.round(W*H/14000)));
-  flakes=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,r:.8+Math.random()*2.6,
+  const n=Math.max(40,Math.min(100,Math.round(W*H/18000)));
+  if(flakes.length>n)flakes.length=n;
+  while(flakes.length<n)flakes.push({x:Math.random()*W,y:Math.random()*H,r:.8+Math.random()*2.6,
    vy:22+Math.random()*55,phase:Math.random()*Math.PI*2,sway:8+Math.random()*24,
-   o:.35+Math.random()*.65}));
+   o:.35+Math.random()*.65});
+  for(const f of flakes){f.x=Math.min(f.x,W);f.y=Math.min(f.y,H)}
  }
  function frame(t){
   raf=requestAnimationFrame(frame);
+  if(t-last<32)return; // ~30fps is plenty for snow and saves battery
   const dt=Math.min(.05,(t-last)/1000||.016);last=t;
   ctx.clearRect(0,0,W,H);
   for(const f of flakes){

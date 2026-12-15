@@ -1,1 +1,43 @@
-{"background_color":"#0b0e1a","description":"Guess which claim really won a finished poidh bounty, then watch ChatEVM duel the claims live on Ethereum L1. Built for poidh bounty #1601.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"/icon-512.png","type":"image/png"}],"name":"Guess the Winner — You vs ChatEVM vs Issuer","scope":"/","short_name":"Guess Winner","start_url":"/","theme_color":"#0b0e1a"}
+{
+  "background_color": "#07120d",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
+  "description": "Guess which claim really won a finished poidh bounty, then watch ChatEVM duel the claims live on Ethereum L1. Built for poidh bounty #1601.",
+  "dir": "ltr",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "192x192",
+      "src": "/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/icon-512.png",
+      "type": "image/png"
+    }
+  ],
+  "id": "/",
+  "lang": "en",
+  "name": "Guess the Winner \u2014 You vs ChatEVM vs Issuer",
+  "scope": "/",
+  "short_name": "Guess Winner",
+  "start_url": "/",
+  "theme_color": "#07120d"
+}

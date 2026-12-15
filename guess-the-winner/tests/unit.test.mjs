@@ -6,27 +6,28 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("../lab.js", import.meta.url), "utf8");
+const appSrc = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
-function extract(name) {
+function extract(name, source = src) {
   // Grab a top-level const/function declaration by name, brace-balanced.
-  const start = src.search(new RegExp(`^(?:const|function)\\s+${name}\\b`, "m"));
+  const start = source.search(new RegExp(`^(?:const|function)\\s+${name}\\b`, "m"));
   assert.notEqual(start, -1, `${name} not found in lab.js`);
-  const lineEnd = src.indexOf("\n", start);
-  if (src.slice(start, lineEnd).trimEnd().endsWith(";")) return src.slice(start, lineEnd);
-  let i = src.indexOf("{", start), depth = 0;
-  if (src[start] === "c" && !src.slice(start, i).includes("=>")) {
+  const lineEnd = source.indexOf("\n", start);
+  if (source.slice(start, lineEnd).trimEnd().endsWith(";")) return source.slice(start, lineEnd);
+  let i = source.indexOf("{", start), depth = 0;
+  if (source[start] === "c" && !source.slice(start, i).includes("=>")) {
     // plain const value (array/set): ends at the first ";\n" at depth 0
     let j = start;
-    for (; j < src.length; j++) {
-      if ("[{(".includes(src[j])) depth++;
-      else if ("]})".includes(src[j])) depth--;
-      else if (src[j] === ";" && depth === 0) break;
+    for (; j < source.length; j++) {
+      if ("[{(".includes(source[j])) depth++;
+      else if ("]})".includes(source[j])) depth--;
+      else if (source[j] === ";" && depth === 0) break;
     }
-    return src.slice(start, j + 1);
+    return source.slice(start, j + 1);
   }
-  for (; i < src.length; i++) {
-    if (src[i] === "{") depth++;
-    else if (src[i] === "}" && --depth === 0) return src.slice(start, i + 1);
+  for (; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    else if (source[i] === "}" && --depth === 0) return source.slice(start, i + 1);
   }
   throw new Error(`unbalanced ${name}`);
 }
@@ -36,7 +37,7 @@ const code = [
   "PROOF_MODES", "proofModeOf", "COMMON_WORDS", "readability",
   "cleanDareLine", "textToHex", "clipBytesStr", "dareTitleFor",
   "dareDescriptionFor", "parseDareTag", "quotedDareLine",
-].map(extract).join("\n");
+].map(n => extract(n)).join("\n");
 const api = new Function("FRONTDOOR", `${code}
 return {PROOF_MODES, proofModeOf, readability, cleanDareLine, textToHex,
   clipBytesStr, dareTitleFor, dareDescriptionFor, parseDareTag, quotedDareLine};`)(FRONTDOOR);
@@ -81,4 +82,23 @@ test("parser also recognises the chatevm-dare tag and rejects junk", () => {
 test("forgery check: quoted line must equal the replayed line", () => {
   const honest = api.dareDescriptionFor({ reply: "find a red door", seed: SEED, promptHex: "0x6869", sequel: null });
   assert.notEqual(api.quotedDareLine("", honest), "paint a blue door");
+});
+
+
+const appApi = new Function(`${["parseEthWei", "distillPrompt"].map(n => extract(n, appSrc)).join("\n")}
+return {parseEthWei, distillPrompt};`)();
+
+test("parseEthWei accepts .001 and rejects junk", () => {
+  assert.equal(appApi.parseEthWei(".001"), 1000000000000000n);
+  assert.equal(appApi.parseEthWei("0.001"), 1000000000000000n);
+  assert.equal(appApi.parseEthWei("1.5"), 1500000000000000000n);
+  assert.equal(appApi.parseEthWei("0.000000000000000001"), 1n);
+  assert.equal(appApi.parseEthWei("abc"), null);
+  assert.equal(appApi.parseEthWei("1e-3"), null);
+  assert.equal(appApi.parseEthWei("-1"), null);
+});
+
+test("distillPrompt keeps at most four short words", () => {
+  assert.equal(appApi.distillPrompt("Who wins this very long bounty today?"), "who wins this very");
+  assert.equal(appApi.distillPrompt("a I an extraordinarylongword"), "an extraordin");
 });
