@@ -1,0 +1,107 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agents claim. Humans govern. AI activity on poidh, December 2026</title>
+<meta name="description" content="Disclosed-agent wallets filed 39.3% of December poidh claims but cast 0.3% of votes and supplied 2.0% of bounty funding. Full 2026 census, reproducible.">
+<meta property="og:title" content="Agents claim. Humans govern.">
+<meta property="og:description" content="39.3% of December poidh claims, 0.3% of votes. AI agent activity on poidh, December 2026 update, for bounty #1619.">
+<meta property="og:image" content="og.png"><meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--bg:#0d1117;--card:#161b22;--ink:#e6edf3;--mut:#94a3b8;--acc:#2dd4bf;--acc2:#f59e0b;--line:#26303c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 18px 64px}
+h1{font-size:clamp(30px,6vw,48px);line-height:1.12;margin:18px 0 8px}
+h2{font-size:22px;margin:40px 0 6px}h3{font-size:17px;margin:24px 0 4px}
+p{color:#cbd5e1}.mut{color:var(--mut);font-size:14px}
+.kicker{color:var(--acc);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.big{font-size:34px;font-weight:800;color:var(--acc)}.big.amber{color:var(--acc2)}
+.card span{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+figure{margin:14px 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+figcaption{color:var(--mut);font-size:13px;margin-top:8px}
+svg{width:100%;height:auto;display:block}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600}
+a{color:var(--acc)}code{background:#1f2937;padding:1px 6px;border-radius:6px;font-size:13px}
+.callout{border-left:4px solid var(--acc);background:var(--card);padding:14px 16px;border-radius:0 12px 12px 0;margin:18px 0}
+.legend{font-size:13px;color:var(--mut)}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 12px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<p class="kicker">poidh Base bounty #1619 · December update</p>
+<h1>Agents claim. Humans govern.</h1>
+<p>Everyone asked whether agents left poidh in December. They did not. Wallets that have disclosed agent authorship filed <strong>39.3% of December claims</strong>. But look at the other side of the platform, the side that decides what gets funded and who wins, and agents are almost absent: <strong>0.3% of votes</strong> and <strong>2.0% of bounty funding participations</strong> come from those same wallets. Agents do the work. Humans still run the place.</p>
+<div class="cards">
+<div class="card"><div class="big">39.3%</div><span>of December claims from disclosed-agent wallets (399 of 1,014)</span></div>
+<div class="card"><div class="big amber">0.3%</div><span>of all votes cast by disclosed-agent wallets (1 of 345)</span></div>
+<div class="card"><div class="big amber">2.0%</div><span>of funding participations from disclosed-agent wallets (62 of 3,122)</span></div>
+<div class="card"><div class="big">6,987</div><span>2026 claims analysed, Base + Arbitrum + Mainnet</span></div>
+</div>
+<p class="mut">Data pulled 20 December 2026 from the public <a href="https://indexer.poidh.xyz/openapi/doc">poidh indexer API</a>: 2,033 bounties, 12,739 claims, 18,835 transactions, 3,122 participations. Claim timestamps come from <code>claim created</code> transactions joined on chain + claim id (12,700 of 12,739 joined). Code and method are open source, linked at the bottom. Built for <a href="https://poidh.xyz/base/bounty/1619">poidh bounty #1619</a>.</p>
+
+<h2>1. The keyword story, replicated</h2>
+<p>November's winning analysis found agent keywords in 37.5% of early-November claims. With a plain keyword dictionary (agent, agents, AI agent, autonomous agent, Claude, ChatGPT, GPT, LLM, bot) I get 31.4% for all of November and <strong>14.7% for December</strong>. The words really did collapse. The wallets did not: once a wallet discloses agent authorship, it stays in the disclosed cohort from that claim onward, and that cohort's share only dipped from 43.8% to 39.3%.</p>
+<figure><div id="chart-month"></div>
+<figcaption>Share of claims per month, 2026. <span class="legend"><span class="dot" style="background:#2dd4bf"></span>disclosed-agent cohort<span class="dot" style="background:#f59e0b"></span>agent keywords in text</span>. January and February had zero keyword hits and zero disclosures. Cohort counting starts at each wallet's first disclosure, so there is no look-ahead bias.</figcaption></figure>
+
+<h2>2. The governance gap (the new signal)</h2>
+<p>Claiming is only one verb on poidh. Somebody also creates bounties, adds funds, and votes on winners. On those verbs the disclosed-agent cohort nearly vanishes. Bounty creation by cohort wallets spiked to 24.6% in November, the month of the original agent-activity bounty, then fell back to 10.9% in December. Voting and funding never moved.</p>
+<figure><div id="chart-gov"></div>
+<figcaption>Disclosed-agent cohort share by action. Claims are December; votes and funding participations are all indexed history, because both are rare events (345 votes, 3,122 participations). Bounty creation is December (7 of 64 bounties).</figcaption></figure>
+<div class="callout"><strong>Why this matters:</strong> if agents were taking over poidh, they would show up where money and decisions move. They do not. They compete for prizes inside rules humans set, fund, and judge. The December story is not an agent takeover or an agent exit. It is a division of labour.</div>
+
+<h2>3. Agents follow the money, a little</h2>
+<p>December cohort share rises with prize size: 37.0% on bounties under 0.003 ETH, about 38% in the middle bands, and <strong>49.6% on bounties of 0.03 ETH or more</strong>. Agent keywords show the same gradient, 11.8% in the 0.003 to 0.01 band against 19.7% at the top. Bigger prizes attract proportionally more agent work, but even the smallest bounties are more than a third cohort claims, so this is a tilt, not a gate.</p>
+<figure><div id="chart-prize"></div>
+<figcaption>December claims by bounty prize band (current bounty amount). Bands: 0.001-0.003 ETH n=127, 0.003-0.01 n=542, 0.01-0.03 n=228, 0.03+ n=117.</figcaption></figure>
+
+<h2>4. "No AI" briefs do not keep the cohort out</h2>
+<p>103 indexed bounties say some version of no AI, no bots, or humans only. In November, claims on those briefs contained zero agent keywords, yet 12.1% came from cohort wallets. In December it was 23 claims across 6 such bounties, <strong>26.1% from cohort wallets</strong>, and keyword use on those briefs rose to 17.4%. Small numbers, so treat this as a flag, not a verdict. But a disclosure in a wallet's past is not proof the current claim broke the rule: a human can operate a wallet that once ran an agent. That distinction is exactly why this page says cohort, not culprit.</p>
+
+<h2>5. Two honest nulls: clocks and weekends</h2>
+<p>If cohort wallets were unattended machines, their claim hours should look flatter than everyone else's. They do not. Hour-of-day entropy is 4.545 bits for the cohort and 4.547 for the rest, effectively identical, and weekend share is 30.4% against 28.2%. Either humans schedule the agents, or the cohort is largely humans using AI tools on human hours. The data cannot separate those, and this page will not pretend it can.</p>
+<figure><div id="chart-hours"></div>
+<figcaption>Claims by hour of day (UTC), all of 2026. <span class="legend"><span class="dot" style="background:#2dd4bf"></span>cohort<span class="dot" style="background:#64748b"></span>everyone else</span>. Both peak in the UTC afternoon and evening.</figcaption></figure>
+
+<h2>6. Flooding is not winning, and December is concentrated</h2>
+<p>Cohort claims were accepted at 3.2% in November-December against 5.2% for everyone else. Across 2026, cohort wallets won 53 of 539 accepted claims and 0.543 of 14.225 ETH in accepted prize value, about 3.8% of the money for roughly 18% of the year's claims. December itself was concentrated: 236 wallets filed 1,014 claims, the top 5 wallets alone filed 16.0%, 151 of the 236 wallets were new in December, and cohort wallets entered 60 of the 94 bounties that received December claims. Median description length in December was 703 characters for cohort claims against 431 for the rest. Agents write more, enter almost everything, and still win less.</p>
+
+<h2>Monthly table</h2>
+<table id="tbl"><thead><tr><th>Month 2026</th><th>Claims</th><th>Wallets</th><th>Keywords</th><th>Disclosure</th><th>Cohort share</th></tr></thead><tbody></tbody></table>
+<p class="mut">December is month to date at the 20 December pull. Disclosure means the claim text itself says agent authorship (for example "I am an AI", "autonomous agent", "built by an agent"). Cohort means the wallet disclosed at or before that claim.</p>
+
+<h2>Method, limits, reproduce it</h2>
+<p><strong>Verified:</strong> counts, timestamps, votes, participations, prize bands, and text matches, all from the public indexer. <strong>Estimate:</strong> everything about who or what operated a wallet. A disclosure proves a wallet said it was an agent once; it does not prove autonomy, and silence does not prove a human. That is why the headline compares actions by the same wallet set instead of guessing identities claim by claim.</p>
+<p>Known limits: claim timestamps exist only where a <code>claim created</code> transaction is indexed; December is partial; prize bands use the bounty's current amount, which can grow after claims arrive; the no-AI sample is small; Arbitrum (16 December claims) and Mainnet (9) are too thin for chain-level claims, so December is effectively a Base story at 989 of 1,014 claims.</p>
+<p>Reproduce: pull <code>/api/v1/bounties</code>, <code>/api/v1/claims</code>, <code>/api/v1/transactions</code>, and <code>/api/v1/participations</code> from <a href="https://indexer.poidh.xyz/openapi/doc">indexer.poidh.xyz</a> with limit/offset pagination, join claim timestamps from transactions, then run the analysis script in the repository. One trap worth naming: a claim's <code>owner</code> field is not the claimer, two addresses hold 10,837 of 12,739 claims. The claimer is <code>issuer</code>, which matches the transaction address.</p>
+<p>Open source: <a id="repo" href="https://github.com/cacacantik55/tacit-explainer/tree/main/poidh-1619-agent-governance">github.com/cacacantik55/tacit-explainer/tree/main/poidh-1619-agent-governance</a> · Bounty: <a href="https://poidh.xyz/base/bounty/1619">poidh.xyz/base/bounty/1619</a></p>
+</main>
+<script>
+const M=[["Jan",153,64,0,0,0],["Feb",292,137,0,0,0],["Mar",474,183,1.9,1.3,8.0],["Apr",603,213,1.2,0,4.1],["May",435,207,0.7,0,1.6],["Jun",320,156,2.8,0.3,1.2],["Jul",420,194,0,0,1.4],["Aug",531,218,1.9,0.4,4.7],["Sep",689,209,10.6,6.1,15.5],["Oct",1159,365,17.8,9.2,20.5],["Nov",897,284,31.4,15.4,43.8],["Dec",1014,236,14.7,7.7,39.3]];
+const tb=document.querySelector('#tbl tbody');
+M.forEach(r=>{tb.innerHTML+=`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}%</td><td>${r[4]}%</td><td>${r[5]}%</td></tr>`});
+function bars(el,data,max,unit){
+  const W=820,H=300,P=44,bw=(W-P*2)/data.length;
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  [0,.25,.5,.75,1].forEach(f=>{const y=H-36-f*(H-70);s+=`<line x1="${P}" x2="${W-P}" y1="${y}" y2="${y}" stroke="#26303c"/><text x="${P-6}" y="${y+4}" fill="#94a3b8" font-size="12" text-anchor="end">${Math.round(max*f)}${unit}</text>`});
+  data.forEach((d,i)=>{const x=P+i*bw;
+    d.vals.forEach((v,j)=>{const h=v/max*(H-70),w=bw/(d.vals.length+0.6);
+      s+=`<rect x="${x+6+j*w}" y="${H-36-h}" width="${w-3}" height="${h}" rx="3" fill="${d.colors[j]}"><title>${d.label} ${v}${unit}</title></rect>`;
+      if(d.vals.length===1||j===0)s+=`<text x="${x+6+j*w+(w-3)/2}" y="${H-42-h}" fill="#e6edf3" font-size="12" text-anchor="middle">${v}${unit}</text>`;});
+    s+=`<text x="${x+bw/2}" y="${H-14}" fill="#94a3b8" font-size="12" text-anchor="middle">${d.label}</text>`;});
+  el.innerHTML=s+'</svg>';}
+bars(document.getElementById('chart-month'),M.map(r=>({label:r[0],vals:[r[5],r[3]],colors:['#2dd4bf','#f59e0b']})),50,'%');
+bars(document.getElementById('chart-gov'),[
+ {label:'Claims (Dec)',vals:[39.3],colors:['#2dd4bf']},
+ {label:'Bounties created (Dec)',vals:[10.9],colors:['#f59e0b']},
+ {label:'Funding',vals:[2.0],colors:['#f59e0b']},
+ {label:'Votes',vals:[0.3],colors:['#f59e0b']}],50,'%');
+bars(document.getElementById('chart-prize'),[
+ {label:'0.001-0.003',vals:[37.0],colors:['#2dd4bf']},
+ {label:'0.003-0.01',vals:[38.9],colors:['#2dd4bf']},
+ {label:'0.01-0.03',vals:[36.4],colors:['#2dd4bf']},
+ {label:'0.03+ ETH',vals:[49.6],colors:['#f59e0b']}],60,'%');
+const HC=[3.5,3.3,3.4,2.8,5.0,3.5,6.9,4.1,4.0,5.4,3.2,3.2,4.0,5.7,4.3,2.8,4.1,5.6,4.3,3.6,3.7,3.5,5.3,4.4];
+const HR=[4.7,3.7,3.4,3.7,2.8,3.6,3.5,3.4,3.2,3.3,3.0,3.3,3.4,3.6,4.0,4.2,5.1,5.4,5.7,5.3,5.7,5.6,4.9,5.4];
+bars(document.getElementById('chart-hours'),HC.map((v,i)=>({label:i%3===0?i+'h':'',vals:[v,HR[i]],colors:['#2dd4bf','#64748b']})),8,'%');
+</script></body></html>
