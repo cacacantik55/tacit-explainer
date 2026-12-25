@@ -1,0 +1,18 @@
+{"step":"preregister","result":"sha256 locked","human_touch":0}
+{"step":"anonymous deploy malformed","result":"failed 72s precise error","human_touch":0}
+{"step":"anonymous deploy","result":"live 95s expiry 58m","human_touch":0}
+{"step":"cli signup","result":"timeout ~10m x2","human_touch":0}
+{"step":"manual signup dedicated hobby","result":"team blackberry","human_touch":1}
+{"step":"anonymous deploy fresh","result":"fetch failed 55s then live 346s expiry 54m","human_touch":0}
+{"step":"cli login device-auth","result":"approved on phone","human_touch":2}
+{"step":"claim transfer api","result":"415 empty body then success with {}","human_touch":0}
+{"step":"prod deploy","result":"Ready 6s then 302 ssoProtection default","human_touch":0}
+{"step":"disable protection api","result":"public HTTP 200","human_touch":0}
+{"step":"doctor","result":"6 ok 1 warning 1 skipped","human_touch":0}
+{"step":"setup plugin","result":"skipped no detected agent","human_touch":0}
+{"step":"setup skills","result":"vercel-cli skill installed","human_touch":0}
+{"step":"mcp probe","result":"401 oauth discovery; list_teams pending human oauth","human_touch":0}
+{"step":"propagation","result":"alias new marker 2s post-Ready","human_touch":0}
+{"step":"canary","result":"secret env absent from html and logs","human_touch":0}
+{"step":"rollback","result":"Success reported, alias unchanged 80s polling","human_touch":0}
+{"step":"promote","result":"Success, alias serves V2","human_touch":0}
